@@ -164,6 +164,27 @@ class ProfileAccessTest {
                                 admin))
                 .andExpect(status().isOk());
         var family = login("family", PASSWORD);
+        String symbolPath = "/api/admin/currency-symbols/USD";
+        String displayPath = "/api/me/currency-display";
+        mvc.perform(withToken(put(symbolPath).contentType("application/json")
+                        .content("{\"symbol\":\"US$\"}"), family))
+                .andExpect(status().isForbidden());
+        mvc.perform(withToken(put(symbolPath).contentType("application/json")
+                        .content("{\"symbol\":\"US$\"}"), admin))
+                .andExpect(status().isOk());
+        mvc.perform(withToken(put(displayPath).contentType("application/json")
+                        .content("{\"symbols\":true}"), family))
+                .andExpect(status().isOk());
+        mvc.perform(get(displayPath).session(family)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.symbols").value(true))
+                .andExpect(jsonPath("$.overrides.USD").value("US$"));
+        mvc.perform(get(displayPath).session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.symbols").value(false));
+        mvc.perform(withToken(put(symbolPath).contentType("application/json")
+                        .content("{\"symbol\":\"\"}"), admin))
+                .andExpect(status().isOk());
+        mvc.perform(get(displayPath).session(family))
+                .andExpect(jsonPath("$.overrides.USD").doesNotExist());
         mvc.perform(get("/api/me").session(family))
                 .andExpect(jsonPath("$.roleName").value("Family"));
         mvc.perform(get("/api/admin/resources").session(family)).andExpect(status().isForbidden());
