@@ -164,6 +164,33 @@ class ProfileAccessTest {
                                 admin))
                 .andExpect(status().isOk());
         var family = login("family", PASSWORD);
+        for (String page : List.of("/profiles.html", "/roles.html", "/system.html")) {
+            mvc.perform(get(page).session(family)).andExpect(status().isForbidden());
+            mvc.perform(get(page).session(admin)).andExpect(status().isOk());
+        }
+        mvc.perform(get("/display.html").session(family)).andExpect(status().isOk());
+        mvc.perform(get("/display.html").session(admin)).andExpect(status().isOk());
+        String symbolPath = "/api/admin/currency-symbols/USD";
+        String displayPath = "/api/me/currency-display";
+        mvc.perform(withToken(put(symbolPath).contentType("application/json")
+                        .content("{\"symbol\":\"US$\"}"), family))
+                .andExpect(status().isForbidden());
+        mvc.perform(withToken(put(symbolPath).contentType("application/json")
+                        .content("{\"symbol\":\"US$\"}"), admin))
+                .andExpect(status().isOk());
+        mvc.perform(withToken(put(displayPath).contentType("application/json")
+                        .content("{\"symbols\":true}"), family))
+                .andExpect(status().isOk());
+        mvc.perform(get(displayPath).session(family)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.symbols").value(true))
+                .andExpect(jsonPath("$.overrides.USD").value("US$"));
+        mvc.perform(get(displayPath).session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.symbols").value(false));
+        mvc.perform(withToken(put(symbolPath).contentType("application/json")
+                        .content("{\"symbol\":\"\"}"), admin))
+                .andExpect(status().isOk());
+        mvc.perform(get(displayPath).session(family))
+                .andExpect(jsonPath("$.overrides.USD").doesNotExist());
         mvc.perform(get("/api/me").session(family))
                 .andExpect(jsonPath("$.roleName").value("Family"));
         mvc.perform(get("/api/admin/resources").session(family)).andExpect(status().isForbidden());

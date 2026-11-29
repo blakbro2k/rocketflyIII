@@ -1,6 +1,8 @@
+import { formatAmount } from "./currency.js";
+
 export function amount(value, currency) {
   if (value == null || value === "" || !currency || !Number.isFinite(Number(value))) return "—";
-  return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(value);
+  return formatAmount(value, currency);
 }
 
 export function dateLabel(value) {
