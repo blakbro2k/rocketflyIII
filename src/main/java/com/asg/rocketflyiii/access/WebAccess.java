@@ -82,7 +82,7 @@ public class WebAccess implements WebMvcConfigurer, HandlerInterceptor {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(this)
-                .addPathPatterns("/api/**", "/roles.html")
+                .addPathPatterns("/api/**", "/roles.html", "/profiles.html", "/system.html")
                 .excludePathPatterns("/api/setup", "/api/csrf");
     }
 

@@ -164,6 +164,12 @@ class ProfileAccessTest {
                                 admin))
                 .andExpect(status().isOk());
         var family = login("family", PASSWORD);
+        for (String page : List.of("/profiles.html", "/roles.html", "/system.html")) {
+            mvc.perform(get(page).session(family)).andExpect(status().isForbidden());
+            mvc.perform(get(page).session(admin)).andExpect(status().isOk());
+        }
+        mvc.perform(get("/display.html").session(family)).andExpect(status().isOk());
+        mvc.perform(get("/display.html").session(admin)).andExpect(status().isOk());
         String symbolPath = "/api/admin/currency-symbols/USD";
         String displayPath = "/api/me/currency-display";
         mvc.perform(withToken(put(symbolPath).contentType("application/json")

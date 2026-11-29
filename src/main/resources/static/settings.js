@@ -19,24 +19,17 @@ monthPicker.addEventListener("change", () => {
 
 import { api } from "./access-ui.js";
 const links = document.createElement("nav");
-const profiles = document.createElement("a");
-profiles.href = "/profiles.html";
-profiles.textContent = "Profiles";
-links.append(profiles);
+function link(title, path) {
+  const anchor = document.createElement("a");
+  anchor.textContent = title;
+  anchor.href = path;
+  return anchor;
+}
+const signOut = link("Sign out", "/logout");
+links.append(link("Display", "/display.html"), signOut);
 drawer.append(links);
 api("/api/me").then(me => {
-  if (me.roleId === 1) {
-    const roles = document.createElement("a");
-    roles.href = "/roles.html";
-    roles.textContent = "Roles";
-    links.append(roles);
-  }
-  const system = document.createElement("a");
-  system.href = "/system.html";
-  system.textContent = "System";
-  links.append(system);
-  const logout = document.createElement("a");
-  logout.href = "/logout";
-  logout.textContent = "Sign out";
-  links.append(logout);
+  if (me.roleId === 1) signOut.before(
+    link("Profiles", "/profiles.html"), link("Roles", "/roles.html"), link("System", "/system.html")
+  );
 }).catch(() => {});
