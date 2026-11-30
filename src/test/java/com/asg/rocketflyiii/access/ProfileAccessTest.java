@@ -263,7 +263,7 @@ class ProfileAccessTest {
                             .param(token.path("parameter").asString(), token.path("token").asString()))
                     .andExpect(redirectedUrl("/login"));
             assertTrue(signedIn.isInvalid());
-            mvc.perform(get("/api/me")).andExpect(status().isUnauthorized());
+            mvc.perform(get("/api/me").servletPath("/api/me")).andExpect(status().isUnauthorized());
         }
         Files.writeString(directory.resolve("setup-token"), "recovery-token");
         claim("recovery-token", "replacement-password", 200);
