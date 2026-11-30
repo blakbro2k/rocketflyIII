@@ -1,3 +1,5 @@
+import { formatAmount } from "./currency.js";
+
 export function currentMonth() {
   const today = new Date();
   return today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0");
@@ -10,7 +12,7 @@ export async function loadActivity(id, month) {
 }
 
 export function money(amount, currency) {
-  return new Intl.NumberFormat(undefined, { style: "currency", currency, currencyDisplay: "code", maximumFractionDigits: 12 }).format(amount);
+  return formatAmount(amount, currency, { maximumFractionDigits: 12 });
 }
 
 export function renderChart(container, activity, { compact = false } = {}) {

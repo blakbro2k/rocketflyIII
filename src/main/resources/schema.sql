@@ -17,3 +17,8 @@ CREATE TABLE IF NOT EXISTS rf_grant (
     PRIMARY KEY (role_id, kind, resource_id)
 );
 ALTER TABLE rf_profile ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT TRUE NOT NULL;
+ALTER TABLE rf_profile ADD COLUMN IF NOT EXISTS currency_symbols BOOLEAN DEFAULT FALSE NOT NULL;
+CREATE TABLE IF NOT EXISTS rf_currency_symbol (
+    code VARCHAR(3) PRIMARY KEY,
+    symbol VARCHAR(16) NOT NULL
+);

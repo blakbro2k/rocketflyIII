@@ -19,20 +19,41 @@ monthPicker.addEventListener("change", () => {
 
 import { api } from "./access-ui.js";
 const links = document.createElement("nav");
-const profiles = document.createElement("a");
-profiles.href = "/profiles.html";
-profiles.textContent = "Profiles";
-links.append(profiles);
+function link(title, path) {
+  const anchor = document.createElement("a");
+  anchor.textContent = title;
+  anchor.href = path;
+  return anchor;
+}
+const signOut = document.createElement("form");
+signOut.method = "post";
+signOut.action = "/logout";
+const submit = document.createElement("button");
+submit.type = "submit";
+submit.textContent = "Sign out";
+const message = document.createElement("span");
+message.setAttribute("role", "status");
+signOut.append(submit, message);
+signOut.onsubmit = async event => {
+  event.preventDefault();
+  submit.disabled = true;
+  try {
+    const csrf = await api("/api/csrf");
+    const token = document.createElement("input");
+    token.type = "hidden";
+    token.name = csrf.parameter;
+    token.value = csrf.token;
+    signOut.append(token);
+    signOut.submit();
+  } catch (error) {
+    submit.disabled = false;
+    message.textContent = error.message;
+  }
+};
+links.append(link("Display", "/display.html"), signOut);
 drawer.append(links);
 api("/api/me").then(me => {
-  if (me.roleId === 1) {
-    const roles = document.createElement("a");
-    roles.href = "/roles.html";
-    roles.textContent = "Roles";
-    links.append(roles);
-  }
-  const logout = document.createElement("a");
-  logout.href = "/logout";
-  logout.textContent = "Sign out";
-  links.append(logout);
+  if (me.roleId === 1) signOut.before(
+    link("Profiles", "/profiles.html"), link("Roles", "/roles.html"), link("System", "/system.html")
+  );
 }).catch(() => {});

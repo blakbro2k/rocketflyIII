@@ -1,3 +1,4 @@
+import { currencyLabel } from "./currency.js";
 import { currentMonth, money } from "./budget-chart.js";
 
 export function renderProgress(container, totals, transactions, month) {
@@ -14,7 +15,7 @@ export function renderProgress(container, totals, transactions, month) {
   const figure = document.createElement("figure");
   figure.className = "progress-chart";
   const caption = document.createElement("figcaption");
-  caption.textContent = "Cumulative spending · " + totals.currency;
+  caption.textContent = "Cumulative spending · " + currencyLabel(totals.currency);
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 460 180");
   svg.setAttribute("role", "img");
