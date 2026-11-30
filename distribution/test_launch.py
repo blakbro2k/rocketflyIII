@@ -1,3 +1,6 @@
+import json
+import tempfile
+from pathlib import Path
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -18,3 +21,20 @@ class StartupTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(RuntimeError, "Last error: .*reset.*docker logs"):
                 launch.wait_for_startup("http://127.0.0.1:18080")
+
+class ConnectionTests(unittest.TestCase):
+    def test_install_and_upgrade_normalize_base_url(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "connection.json"
+            with patch.object(launch, "CONFIG", config), patch("launch.getpass", return_value="fixture"), patch(
+                "builtins.input", side_effect=["https://example.org/firefly///", ""]
+            ):
+                launch.configure()
+                settings = json.loads(config.read_text())
+                self.assertEqual(settings["FIREFLY_BASE_URL"], "https://example.org/firefly")
+                settings["FIREFLY_BASE_URL"] += "/"
+                config.write_text(json.dumps(settings))
+                with patch("sys.argv", ["launch.py"]), patch("launch.subprocess.run") as run, patch("launch.wait_for_startup"):
+                    launch.main()
+                self.assertEqual(json.loads(config.read_text())["FIREFLY_BASE_URL"], "https://example.org/firefly")
+                self.assertEqual(run.call_args.kwargs["env"]["FIREFLY_BASE_URL"], "https://example.org/firefly")

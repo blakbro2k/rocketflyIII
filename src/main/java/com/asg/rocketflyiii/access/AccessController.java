@@ -35,7 +35,7 @@ public class AccessController {
 
     @GetMapping("/api/csrf")
     public Map<String, String> csrf(CsrfToken csrf) {
-        return Map.of("header", csrf.getHeaderName(), "token", csrf.getToken());
+        return Map.of("header", csrf.getHeaderName(), "parameter", csrf.getParameterName(), "token", csrf.getToken());
     }
 
     @PostMapping("/api/setup")

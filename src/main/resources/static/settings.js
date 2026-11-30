@@ -25,7 +25,31 @@ function link(title, path) {
   anchor.href = path;
   return anchor;
 }
-const signOut = link("Sign out", "/logout");
+const signOut = document.createElement("form");
+signOut.method = "post";
+signOut.action = "/logout";
+const submit = document.createElement("button");
+submit.type = "submit";
+submit.textContent = "Sign out";
+const message = document.createElement("span");
+message.setAttribute("role", "status");
+signOut.append(submit, message);
+signOut.onsubmit = async event => {
+  event.preventDefault();
+  submit.disabled = true;
+  try {
+    const csrf = await api("/api/csrf");
+    const token = document.createElement("input");
+    token.type = "hidden";
+    token.name = csrf.parameter;
+    token.value = csrf.token;
+    signOut.append(token);
+    signOut.submit();
+  } catch (error) {
+    submit.disabled = false;
+    message.textContent = error.message;
+  }
+};
 links.append(link("Display", "/display.html"), signOut);
 drawer.append(links);
 api("/api/me").then(me => {

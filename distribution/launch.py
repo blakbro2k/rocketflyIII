@@ -38,7 +38,7 @@ def save_settings(settings):
 def configure():
     print("Enter the Firefly III URL reachable from inside Docker.")
     print("For Firefly on this computer, use host.docker.internal and its published port.")
-    url = input("Firefly III base URL: ").strip()
+    url = input("Firefly III base URL: ").strip().rstrip("/")
     address = urlsplit(url)
     if address.scheme not in {"http", "https"} or not address.hostname or address.username or address.password:
         raise ValueError("Enter an HTTP or HTTPS base URL without credentials.")
@@ -81,6 +81,8 @@ def main():
     subprocess.run(["docker", "compose", "version"], check=True)
     first = not CONFIG.exists()
     settings = configure() if first else json.loads(CONFIG.read_text())
+    original_url = settings["FIREFLY_BASE_URL"]
+    settings["FIREFLY_BASE_URL"] = original_url.rstrip("/")
     changed = args.port is not None and args.port != str(settings["ROCKETFLY_PORT"])
     if changed:
         with socket.socket() as probe:
@@ -96,7 +98,7 @@ def main():
     if not args.port:
         subprocess.run(compose + ["pull"], env=env, check=True)
     subprocess.run(compose + ["up", "-d"], env=env, check=True)
-    if changed:
+    if changed or settings["FIREFLY_BASE_URL"] != original_url:
         save_settings(settings)
     base = "http://127.0.0.1:" + env["ROCKETFLY_PORT"]
     wait_for_startup(base)

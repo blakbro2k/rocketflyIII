@@ -1,4 +1,5 @@
 :root {
+  color-scheme: only light;
   font-family: Inter, "Segoe UI", sans-serif;
   color: #101e40;
   background: #f2effc;
@@ -86,7 +87,7 @@ details p { color: #515575; padding-inline: .5rem; }
 .budget-figure figcaption { display: grid; gap: .2rem; }
 .budget-pie { width: 4.5rem; aspect-ratio: 1; border-radius: 50%; background: #d6d9d7; }
 .budget-detail h1, .budget-detail h2 { margin-top: 1.25rem; }
-.budget-detail .budget-pie { width: min(14rem, 100%); }
+.budget-detail .budget-pie { outline: 1px solid currentColor; width: min(14rem, 100%); }
 .budget-detail .budget-figure figcaption, .budget-detail .budget-pace figcaption { font-size: .8125rem; }
 .budget-detail a { color: #493285; }
 #settings { position: fixed; inset: 0 auto 0 0; margin: 0; height: 100%; max-height: 100%; width: min(23rem, 92vw); border: 0; padding: 1.5rem; color: inherit; }

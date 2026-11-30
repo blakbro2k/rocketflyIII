@@ -254,6 +254,17 @@ class ProfileAccessTest {
                 .andExpect(status().isOk());
         mvc.perform(get("/api/me").session(login("family", PASSWORD)))
                 .andExpect(jsonPath("$.active").value(true));
+        for (String username : List.of("family", "owner")) {
+            var signedIn = login(username, PASSWORD);
+            mvc.perform(post("/logout").session(signedIn)).andExpect(status().isForbidden());
+            var response = mvc.perform(get("/api/csrf").session(signedIn)).andReturn().getResponse();
+            var token = json.readTree(response.getContentAsString());
+            mvc.perform(post("/logout").session(signedIn)
+                            .param(token.path("parameter").asString(), token.path("token").asString()))
+                    .andExpect(redirectedUrl("/login"));
+            assertTrue(signedIn.isInvalid());
+            mvc.perform(get("/api/me")).andExpect(status().isUnauthorized());
+        }
         Files.writeString(directory.resolve("setup-token"), "recovery-token");
         claim("recovery-token", "replacement-password", 200);
         mvc.perform(get("/api/admin/profiles").session(admin)).andExpect(status().isUnauthorized());
