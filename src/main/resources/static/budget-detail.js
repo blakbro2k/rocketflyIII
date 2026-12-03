@@ -30,7 +30,7 @@ async function showBudget() {
     const table = document.querySelector("#transactions");
     for (const entry of activity.transactions) {
       const row = table.tBodies[0].insertRow();
-      for (const value of [entry.description, money(entry.type === "withdrawal" ? -entry.amount : entry.amount, entry.currency), entry.runningBalance == null ? "—" : money(entry.runningBalance, entry.currency), entry.date, entry.category || "—"]) {
+      for (const value of [entry.date, entry.description, money(entry.type === "withdrawal" ? -entry.amount : entry.amount, entry.currency), entry.runningBalance == null ? "—" : money(entry.runningBalance, entry.currency), entry.category || "—"]) {
         row.insertCell().textContent = value;
       }
     }
