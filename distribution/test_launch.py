@@ -38,3 +38,38 @@ class ConnectionTests(unittest.TestCase):
                     launch.main()
                 self.assertEqual(json.loads(config.read_text())["FIREFLY_BASE_URL"], "https://example.org/firefly")
                 self.assertEqual(run.call_args.kwargs["env"]["FIREFLY_BASE_URL"], "https://example.org/firefly")
+
+
+class UpgradeTests(unittest.TestCase):
+    def test_existing_installation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "connection.json"
+            settings = {"FIREFLY_BASE_URL": "https://example.org", "FIREFLY_API_TOKEN": "fixture",
+                        "ROCKETFLY_PORT": "18080", "extra": True}
+            config.write_text(json.dumps(settings))
+            with patch.object(launch, "CONFIG", config), patch("launch.subprocess.run") as run, \
+                    patch("launch.wait_for_startup") as ready:
+                def invoke(*args):
+                    with patch("sys.argv", ["launch.py", *args]):
+                        launch.main()
+
+                with self.assertRaises(SystemExit):
+                    invoke("--upgrade", "invalid")
+                run.assert_not_called()
+                run.side_effect = [None, OSError("pull failed")]
+                with self.assertRaises(OSError):
+                    invoke("--upgrade", "v0.2.0")
+                self.assertEqual(json.loads(config.read_text()), settings)
+                run.side_effect = None
+                ready.side_effect = RuntimeError("startup failed")
+                with self.assertRaises(RuntimeError):
+                    invoke("--upgrade", "v0.2.0")
+                settings["ROCKETFLY_TAG"] = "v0.2.0"
+                self.assertEqual(json.loads(config.read_text()), settings)
+                ready.side_effect = None
+                invoke()
+                self.assertEqual(run.call_args.kwargs["env"]["ROCKETFLY_TAG"], "v0.2.0")
+                invoke("--upgrade", "stable")
+                self.assertEqual(run.call_args.args[0][-1], "images")
+                ready.assert_called_with("http://127.0.0.1:18080")
+                self.assertFalse(any("exec" in c.args[0] for c in run.call_args_list))

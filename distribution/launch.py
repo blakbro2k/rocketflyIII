@@ -4,6 +4,7 @@ from getpass import getpass
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import tempfile
 import subprocess
@@ -75,7 +76,14 @@ def main():
     parser.add_argument("--setup", action="store_true", help="Issue a new setup or admin recovery token")
     parser.add_argument("--port", type=port_number, metavar="PORT",
                         help="Change the local port of an existing installation")
+    parser.add_argument("--upgrade", metavar="TAG",
+                        help="Upgrade an existing installation to vX.Y.Z or stable. Back up first.")
     args = parser.parse_args()
+    if args.upgrade is not None:
+        if not re.fullmatch(r"stable|v[0-9]+\.[0-9]+\.[0-9]+", args.upgrade):
+            parser.error("Choose a published release tag vX.Y.Z or stable.")
+        if not CONFIG.exists() or args.port or args.setup:
+            parser.error("Use --upgrade alone in an existing installation.")
     if args.port and not CONFIG.exists():
         parser.error("Run the launcher once to configure the Firefly connection first.")
     subprocess.run(["docker", "compose", "version"], check=True)
@@ -94,14 +102,22 @@ def main():
     env = os.environ.copy()
     for key in ("FIREFLY_BASE_URL", "FIREFLY_API_TOKEN", "ROCKETFLY_PORT"):
         env[key] = settings[key]
+    if args.upgrade or settings.get("ROCKETFLY_TAG"):
+        env["ROCKETFLY_TAG"] = args.upgrade or settings["ROCKETFLY_TAG"]
     compose = ["docker", "compose", "-f", str(HOME_DIR / "compose.yaml")]
     if not args.port:
         subprocess.run(compose + ["pull"], env=env, check=True)
+    if args.upgrade:
+        # Retain the target after a failed startup to avoid an implicit downgrade.
+        settings["ROCKETFLY_TAG"] = args.upgrade
+        save_settings(settings)
     subprocess.run(compose + ["up", "-d"], env=env, check=True)
     if changed or settings["FIREFLY_BASE_URL"] != original_url:
         save_settings(settings)
     base = "http://127.0.0.1:" + env["ROCKETFLY_PORT"]
     wait_for_startup(base)
+    if args.upgrade:
+        subprocess.run(compose + ["images"], env=env, check=True)
     if first or args.setup:
         subprocess.run(compose + ["exec", "-T", "rocketflyiii", "java", "/app/SetupToken.java"],
                        env=env, check=True)
