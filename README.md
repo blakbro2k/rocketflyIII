@@ -2,6 +2,8 @@
 
 RocketFlyIII is a self-hosted, read-only dashboard for households that manage their finances in Firefly III. See where your money went, how much is left in each budget, and which subscription payments to expect next.
 
+[Download the local installer](https://github.com/blakbro2k/rocketflyIII/releases/latest/download/rocketflyiii-local.zip) · [PC quick start and upgrades](distribution/README.md) · [VPS hosting](docs/vps.md)
+
 ## What it does
 
 - **Follow a budget through the month.** See how much you’ve spent and how much is left. Open a budget to see when spending picked up and which transactions contributed.

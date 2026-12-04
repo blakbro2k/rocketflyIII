@@ -4,11 +4,13 @@ from getpass import getpass
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import tempfile
 import subprocess
 import sys
 import time
+import webbrowser
 from urllib.error import URLError
 from urllib.parse import urlsplit
 from urllib.request import urlopen
@@ -35,6 +37,27 @@ def save_settings(settings):
             temporary.unlink(missing_ok=True)
 
 
+def check_port(port):
+    with socket.socket() as probe:
+        try:
+            probe.bind(("127.0.0.1", int(port)))
+        except OSError as error:
+            raise RuntimeError(f"Local port {port} is unavailable. Choose another port.") from error
+
+
+def check_docker():
+    for args, remedy in [
+        (["compose", "version"], "Install Docker Compose v2 or Docker Desktop."),
+        (["info"], "Start Docker and check access to the local Linux Docker engine."),
+    ]:
+        try:
+            subprocess.run(["docker", *args], check=True, stdout=subprocess.DEVNULL, timeout=30)
+        except FileNotFoundError as error:
+            raise RuntimeError("Install Docker and reopen your terminal.") from error
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            raise RuntimeError(remedy) from error
+
+
 def configure():
     print("Enter the Firefly III URL reachable from inside Docker.")
     print("For Firefly on this computer, use host.docker.internal and its published port.")
@@ -48,6 +71,7 @@ def configure():
     if not token:
         raise ValueError("A Firefly III token is required.")
     port = port_number(input("Local RocketFlyIII port [8080]: ").strip() or "8080")
+    check_port(port)
     settings = {"FIREFLY_BASE_URL": url, "FIREFLY_API_TOKEN": token, "ROCKETFLY_PORT": str(port)}
     with os.fdopen(os.open(CONFIG, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as stream:
         json.dump(settings, stream)
@@ -75,38 +99,55 @@ def main():
     parser.add_argument("--setup", action="store_true", help="Issue a new setup or admin recovery token")
     parser.add_argument("--port", type=port_number, metavar="PORT",
                         help="Change the local port of an existing installation")
+    parser.add_argument("--upgrade", metavar="TAG",
+                        help="Upgrade an existing installation to vX.Y.Z or stable. Back up first.")
+    parser.add_argument("--no-browser", action="store_true", help="Print the setup link without opening it")
     args = parser.parse_args()
+    if args.upgrade is not None:
+        if not re.fullmatch(r"stable|v[0-9]+\.[0-9]+\.[0-9]+", args.upgrade):
+            parser.error("Choose a published release tag vX.Y.Z or stable.")
+        if not CONFIG.exists() or args.port or args.setup:
+            parser.error("Use --upgrade alone in an existing installation.")
     if args.port and not CONFIG.exists():
         parser.error("Run the launcher once to configure the Firefly connection first.")
-    subprocess.run(["docker", "compose", "version"], check=True)
+    check_docker()
     first = not CONFIG.exists()
     settings = configure() if first else json.loads(CONFIG.read_text())
     original_url = settings["FIREFLY_BASE_URL"]
     settings["FIREFLY_BASE_URL"] = original_url.rstrip("/")
     changed = args.port is not None and args.port != str(settings["ROCKETFLY_PORT"])
     if changed:
-        with socket.socket() as probe:
-            try:
-                probe.bind(("127.0.0.1", int(args.port)))
-            except OSError as error:
-                raise RuntimeError(f"Local port {args.port} is unavailable. Choose another port.") from error
+        check_port(args.port)
         settings["ROCKETFLY_PORT"] = args.port
     env = os.environ.copy()
     for key in ("FIREFLY_BASE_URL", "FIREFLY_API_TOKEN", "ROCKETFLY_PORT"):
         env[key] = settings[key]
+    if args.upgrade or settings.get("ROCKETFLY_TAG"):
+        env["ROCKETFLY_TAG"] = args.upgrade or settings["ROCKETFLY_TAG"]
     compose = ["docker", "compose", "-f", str(HOME_DIR / "compose.yaml")]
     if not args.port:
         subprocess.run(compose + ["pull"], env=env, check=True)
+    if args.upgrade:
+        # Retain the target after a failed startup to avoid an implicit downgrade.
+        settings["ROCKETFLY_TAG"] = args.upgrade
+        save_settings(settings)
     subprocess.run(compose + ["up", "-d"], env=env, check=True)
     if changed or settings["FIREFLY_BASE_URL"] != original_url:
         save_settings(settings)
     base = "http://127.0.0.1:" + env["ROCKETFLY_PORT"]
     wait_for_startup(base)
+    if args.upgrade:
+        subprocess.run(compose + ["images"], env=env, check=True)
     if first or args.setup:
         subprocess.run(compose + ["exec", "-T", "rocketflyiii", "java", "/app/SetupToken.java"],
                        env=env, check=True)
         print("Create your first System Admin or recover an existing admin at " + base + "/setup.html")
     print("Sign in at " + base + "/login")
+    if first and not args.no_browser and not os.getenv("SSH_CONNECTION"):
+        try:
+            webbrowser.open(base + "/setup.html")
+        except (webbrowser.Error, OSError):
+            print("Open the setup link above in your browser.")
 
 
 if __name__ == "__main__":
