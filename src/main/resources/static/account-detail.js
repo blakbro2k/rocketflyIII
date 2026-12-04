@@ -131,8 +131,8 @@ async function showAccount() {
     const table = document.querySelector("#transactions");
     for (const row of account.transactions) {
       const tr = table.tBodies[0].insertRow();
-      for (const value of [row.description, money(row.amount, account.currency), money(row.balance, account.currency),
-        row.date, row.category, row.budget]) tr.insertCell().textContent = value || "—";
+      for (const value of [row.date, row.description, money(row.amount, account.currency), money(row.balance, account.currency),
+        row.category]) tr.insertCell().textContent = value || "—";
     }
     table.hidden = !account.transactions.length;
     if (table.hidden) document.querySelector("#transaction-status").textContent = "No transactions this month.";
