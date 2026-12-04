@@ -29,7 +29,8 @@ class ConnectionTests(unittest.TestCase):
             with patch.object(launch, "CONFIG", config), patch("launch.getpass", return_value="fixture"), patch(
                 "builtins.input", side_effect=["https://example.org/firefly///", ""]
             ):
-                launch.configure()
+                with patch("launch.check_port"):
+                    launch.configure()
                 settings = json.loads(config.read_text())
                 self.assertEqual(settings["FIREFLY_BASE_URL"], "https://example.org/firefly")
                 settings["FIREFLY_BASE_URL"] += "/"
@@ -56,7 +57,7 @@ class UpgradeTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     invoke("--upgrade", "invalid")
                 run.assert_not_called()
-                run.side_effect = [None, OSError("pull failed")]
+                run.side_effect = [None, None, OSError("pull failed")]
                 with self.assertRaises(OSError):
                     invoke("--upgrade", "v0.2.0")
                 self.assertEqual(json.loads(config.read_text()), settings)
@@ -73,3 +74,36 @@ class UpgradeTests(unittest.TestCase):
                 self.assertEqual(run.call_args.args[0][-1], "images")
                 ready.assert_called_with("http://127.0.0.1:18080")
                 self.assertFalse(any("exec" in c.args[0] for c in run.call_args_list))
+
+
+class InstallerTests(unittest.TestCase):
+    def test_missing_docker(self):
+        with patch("launch.subprocess.run", side_effect=FileNotFoundError), self.assertRaisesRegex(
+            RuntimeError, "Install Docker"
+        ):
+            launch.check_docker()
+
+    def test_port_conflict(self):
+        with launch.socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            with self.assertRaisesRegex(RuntimeError, "Choose another port"):
+                launch.check_port(listener.getsockname()[1])
+
+    def test_browser_on_first_install_only(self):
+        for flags in ([], ["--no-browser"]):
+            with tempfile.TemporaryDirectory() as folder, patch.object(
+                launch, "CONFIG", Path(folder) / "connection.json"
+            ), patch("launch.check_port"), patch("launch.getpass", return_value="fixture"), patch(
+                "builtins.input", side_effect=["https://example.org", "18080"]
+            ), patch("launch.wait_for_startup"), patch("launch.subprocess.run"), patch(
+                "launch.webbrowser.open"
+            ) as browser, patch.dict("os.environ", {"SSH_CONNECTION": ""}), patch(
+                "sys.argv", ["launch.py", *flags]
+            ):
+                launch.main()
+                launch.main()
+                if flags:
+                    browser.assert_not_called()
+                else:
+                    browser.assert_called_once_with("http://127.0.0.1:18080/setup.html")

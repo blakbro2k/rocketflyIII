@@ -1,11 +1,48 @@
-# Run RocketFlyIII locally
+# Run RocketFlyIII on your PC
 
-Install Docker Desktop in Linux container mode or Docker Engine with Compose v2, and Python 3. Start Docker. Have your Firefly III base URL and personal access token ready.
+Use a local Docker engine with Linux containers and Compose v2, plus Python 3.10 or newer. No source build is needed. For a remote server follow the [VPS guide](https://github.com/blakbro2k/rocketflyIII/blob/main/docs/vps.md).
 
-1. Download `rocketflyiii-local.zip` from the [latest release](https://github.com/blakbro2k/rocketflyIII/releases/latest). Extract it into a permanent folder under your own user account.
-2. Open a terminal in the extracted folder. On Windows run `py -3 launch.py`. On macOS or Linux run `python3 launch.py`.
-3. Enter the Firefly address reachable from Docker, your token, and a free local port (default 8080). For Firefly on the same machine use e.g. `http://host.docker.internal:8081` if Firefly publishes port 8081 on an interface reachable from Docker. For remote Firefly use its HTTPS URL.
-4. The launcher pulls the image, starts RocketFlyIII, and prints a one-time token. Open the printed setup URL (default `http://127.0.0.1:8080/setup.html`) within 15 minutes. Enter the token and choose your System Admin username and password. Then open `http://127.0.0.1:8080/login` and sign in. Use your chosen port if you changed it.
+## Download and run
+
+Use a fresh private folder for your first installation. Existing users should follow the upgrade instructions below.
+
+### Windows 11 with PowerShell
+
+Install [Python 3](https://www.python.org/downloads/windows/) with the Python launcher and [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) with WSL 2. Start Docker Desktop from Start, select Linux containers and wait for the engine. Open PowerShell.
+
+```powershell
+$ErrorActionPreference = "Stop"
+Set-Location $HOME
+New-Item -ItemType Directory RocketFlyIII
+Set-Location RocketFlyIII
+Invoke-WebRequest "https://github.com/blakbro2k/rocketflyIII/releases/latest/download/rocketflyiii-local.zip" -OutFile local.zip
+Expand-Archive local.zip -DestinationPath .
+py -3 launch.py
+```
+
+### macOS or Ubuntu 24.04
+
+On macOS install [Python](https://www.python.org/downloads/macos/) and [Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-install/). Open Docker from Applications and wait for the engine.
+
+On Ubuntu install [Docker Engine and its Compose plugin](https://docs.docker.com/engine/install/ubuntu/), run `sudo systemctl enable --now docker` and `sudo apt install python3 curl unzip`. Use an account with Docker access. Docker group membership grants root-level privileges.
+
+```sh
+mkdir -m 700 ~/RocketFlyIII &&
+cd ~/RocketFlyIII &&
+curl -fL https://github.com/blakbro2k/rocketflyIII/releases/latest/download/rocketflyiii-local.zip -o local.zip &&
+unzip local.zip &&
+python3 launch.py
+```
+
+## Complete setup
+
+1. Enter your Firefly III base URL and a personal access token from your Firefly profile. RocketFlyIII only reads Firefly data. For Firefly on this PC use `http://host.docker.internal:8080` with Firefly’s actual published port. On Linux the service must accept connections from the Docker bridge. Keep it firewalled or use its reachable HTTPS hostname.
+2. Choose a free port for RocketFlyIII. Use 18080 if Firefly occupies 8080. After startup the launcher prints the setup link and tries to open it. If needed, open the printed address yourself, such as `http://127.0.0.1:18080/setup.html`.
+3. Enter the one-time token printed in the terminal within 15 minutes and create your System Admin login. Sign in at the printed login URL.
+
+## Daily operation
+
+Use `docker stop rocketflyiii-rocketflyiii-1` and `docker start rocketflyiii-rocketflyiii-1` to stop and restart without pulling an image. Check `docker logs --tail 100 rocketflyiii-rocketflyiii-1` locally for startup errors. If Docker is unavailable, start the engine and check `docker info` and `docker compose version`.
 
 Run the same launcher from the same folder to pull the selected image (stable by default) and restart. The Compose volume persists profiles and grants. Keep the folder private: `connection.json` contains your Firefly token in plaintext. Edit this file with the app stopped to update connection settings. To retry interrupted first-time setup, replace an expired token, or recover an admin, run the launcher with `--setup`.
 
