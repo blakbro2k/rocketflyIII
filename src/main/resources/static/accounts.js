@@ -1,5 +1,6 @@
 import { money } from "./budget-chart.js";
 import { monthPicker } from "./settings.js";
+import { navigationLink } from "./navigation.js";
 
 const refresh = document.querySelector("#refresh");
 const statusLine = document.querySelector("#status");
@@ -39,9 +40,8 @@ function accountGroup(key, label, accounts, collapsed) {
   table.setAttribute("aria-label", label);
   for (const { id, attributes } of accounts) {
     const row = table.tBodies[0].insertRow();
-    const link = document.createElement("a");
-    link.href = "account.html?" + new URLSearchParams({ id, month: monthPicker.value });
-    link.textContent = attributes.name;
+    row.className = "nav-table-row";
+    const link = navigationLink(attributes.name, "account.html?" + new URLSearchParams({ id, month: monthPicker.value }), "nav-link nav-row-link");
     row.insertCell().append(link);
     const amount = attributes.current_balance;
     const balance = row.insertCell();

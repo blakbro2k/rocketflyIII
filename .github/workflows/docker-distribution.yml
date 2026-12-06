@@ -19,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - name: Check navigation link rendering
+        run: node --test scripts/test-navigation.mjs
       - name: Build and exercise local installation
         env:
           FIREFLY_BASE_URL: http://host.docker.internal:8081
