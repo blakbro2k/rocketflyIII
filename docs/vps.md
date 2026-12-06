@@ -1,6 +1,6 @@
-# Host RocketFlyIII on an Ubuntu 24.04 VPS
+# Host Rocketfly III on an Ubuntu 24.04 VPS
 
-Use a dedicated hostname, SSH with sudo, and a local Linux Docker Engine on amd64 or arm64. The example uses rocket.example.org and port 18080. Replace the hostname throughout. Keep the application bound to 127.0.0.1. RocketFlyIII reads Firefly III through its API.
+Use a dedicated hostname, SSH with sudo, and a local Linux Docker Engine on amd64 or arm64. The example uses rocket.example.org and port 18080. Replace the hostname throughout. Keep the application bound to 127.0.0.1. Rocketfly III reads Firefly III through its API.
 
 ## Install over SSH
 
@@ -11,8 +11,8 @@ sudo systemctl enable --now docker
 sudo apt update
 sudo apt install python3 curl unzip nginx certbot python3-certbot-nginx
 umask 077
-mkdir ~/RocketFlyIII &&
-cd ~/RocketFlyIII &&
+mkdir ~/rocketflyiii &&
+cd ~/rocketflyiii &&
 curl -fL https://github.com/blakbro2k/rocketflyIII/releases/latest/download/rocketflyiii-local.zip -o local.zip &&
 unzip local.zip &&
 python3 launch.py --no-browser
@@ -76,7 +76,7 @@ Verify HTTP redirects to HTTPS and the browser trusts the certificate. Sign in a
 - Docker starts on boot. Compose uses unless-stopped. After a planned reboot check `systemctl status docker nginx`, `docker ps -a` and the HTTPS login. Confirm the original profiles and grants remain. If manually stopped, run `docker start rocketflyiii-rocketflyiii-1`.
 - For a 502, run `curl -I http://127.0.0.1:18080/setup.html` and `docker logs --tail 100 rocketflyiii-rocketflyiii-1`. Check /var/log/nginx/error.log locally. Redact credentials and financial details before sharing errors.
 - For port conflicts choose another free port during installation or run `python3 launch.py --port 18081` for an existing install. Update the proxy and tunnel to match and validate nginx before reloading.
-- For missing Firefly data verify the URL is reachable from Docker, certificate validity, token permissions and profile grants. Container localhost refers to RocketFlyIII itself.
+- For missing Firefly data verify the URL is reachable from Docker, certificate validity, token permissions and profile grants. Container localhost refers to Rocketfly III itself.
 - For certificate failures check public DNS, IPv6 routing, port 80, duplicate server names and the Certbot renewal timer.
 
 Follow the [backup, upgrade and recovery procedure](../distribution/README.md#upgrade-an-existing-docker-installation). Preserve the named profiles volume mounted at /data, private installation folder and nginx configuration. Keep encrypted backups off the VPS and test restoration before upgrading.

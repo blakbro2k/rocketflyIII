@@ -16,7 +16,7 @@ async function loadSubscription() {
     const { bill, annualAverage, overallAverage, rules } = await response.json();
     if (typeof bill.name !== "string" || typeof bill.active !== "boolean") throw new Error();
     document.querySelector("#name").textContent = bill.name;
-    document.title = bill.name + " · RocketFlyIII";
+    document.title = bill.name + " · Rocketfly III";
     const low = amount(bill.amount_min, bill.currency_code);
     const high = amount(bill.amount_max, bill.currency_code);
     document.querySelector("#definition").textContent = bill.scoped

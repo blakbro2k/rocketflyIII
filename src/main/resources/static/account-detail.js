@@ -101,7 +101,7 @@ async function showAccount() {
     if (!response.ok) throw new Error();
     const account = await response.json();
     document.querySelector("h1").textContent = account.name;
-    document.title = account.name + " · RocketFlyIII";
+    document.title = account.name + " · Rocketfly III";
     drawBalance(account);
     const expenses = account.transactions.filter(row => row.type === "withdrawal" && row.amount < 0);
     breakdown("#expenses", expenses, "category", account.currency);
