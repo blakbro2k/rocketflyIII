@@ -203,7 +203,13 @@ class ProfileAccessTest {
         mvc.perform(get("/api/me").session(family))
                 .andExpect(jsonPath("$.roleName").value("Family"));
         mvc.perform(get("/api/admin/resources").session(family)).andExpect(status().isForbidden());
-        mvc.perform(get("/api/subscriptions").session(family)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/subscriptions").session(family))
+                .andExpect(status().isOk()).andExpect(content().string("[]"));
+        mvc.perform(get("/api/subscriptions/7").param("month", "2026-11").session(family))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/subscriptions/7/summary").param("month", "2026-11").session(family))
+                .andExpect(status().isForbidden());
+        verifySubscriptionGrants(admin, family, role.id());
         mvc.perform(get("/api/accounts/12/activity?month=2026-11").session(family))
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/budgets/13/activity?month=2026-11").session(family))
@@ -291,6 +297,83 @@ class ProfileAccessTest {
         claim("recovery-token", "replacement-password", 200);
         mvc.perform(get("/api/admin/profiles").session(admin)).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/admin/profiles").session(login("owner", "replacement-password")))
-                .andExpect(jsonPath("$.length()").value(2));
+                .andExpect(jsonPath("$.length()").value(3));
+    }
+
+    private void verifySubscriptionGrants(MockHttpSession admin, MockHttpSession family, long roleId)
+            throws Exception {
+        var month = YearMonth.of(2026, 11);
+        var metadata = new FireflyMeta(new FireflyPagination(3, 3, 50, 1, 1));
+        var bill = json.readTree("""
+                {"name":"Shared subscription","active":true,"currency_code":"USD","repeat_freq":"monthly",
+                "amount_min":"10","amount_max":"999","amount_avg":"500","next_expected_match":"2026-12-01",
+                "paid_dates":[{"date":"2026-11-03","amount":"999"}],"notes":"Private definition"}
+                """);
+        var accountTwoBill = json.readTree("""
+                {"name":"Second account only","active":true,"currency_code":"USD"}
+                """);
+        var noSourceBill = json.readTree("""
+                {"name":"Unverified source","active":true,"currency_code":"USD"}
+                """);
+        when(firefly.getSubscriptionsPage(month, 1)).thenReturn(new FireflyPage(List.of(
+                json.readTree("{\"id\":\"7\",\"attributes\":" + bill + "}"),
+                json.readTree("{\"id\":\"8\",\"attributes\":" + accountTwoBill + "}"),
+                json.readTree("{\"id\":\"9\",\"attributes\":" + noSourceBill + "}")), metadata));
+        when(firefly.getSubscription(7, month)).thenReturn(bill);
+        when(firefly.getSubscriptionTransactions(7, 1)).thenReturn(new FireflyPage(List.of(json.readTree("""
+                {"attributes":{"transactions":[
+                  {"bill_id":"7","source_id":"101","date":"2026-11-01","currency_code":"USD","amount":"10"},
+                  {"bill_id":"7","source_id":"101","date":"2025-11-01","currency_code":"USD","amount":"20"},
+                  {"bill_id":"7","source_id":"102","date":"2026-11-03","currency_code":"USD","amount":"999","source_name":"Private account"},
+                  {"bill_id":"8","source_id":"101","date":"2026-11-03","currency_code":"USD","amount":"555"}
+                ]}}
+                """)), metadata));
+        when(firefly.getSubscriptionTransactions(8, 1)).thenReturn(new FireflyPage(List.of(json.readTree("""
+                {"attributes":{"transactions":[{"bill_id":"8","source_id":"102","date":"2026-11-03","currency_code":"USD","amount":"30"}]}}
+                """)), metadata));
+        when(firefly.getSubscriptionTransactions(9, 1)).thenReturn(new FireflyPage(List.of(json.readTree("""
+                {"attributes":{"transactions":[{"bill_id":"9","date":"2026-11-03","currency_code":"USD","amount":"50"}]}}
+                """)), metadata));
+        when(firefly.getSubscriptionRules(7, 1)).thenReturn(new FireflyPage(List.of(json.readTree("""
+                {"attributes":{"title":"Private account rule"}}
+                """)), metadata));
+        store.saveRole(roleId, new AccessStore.RoleInput("Family", Set.of(
+                new AccessStore.Grant("account", "101"), new AccessStore.Grant("budget", "12"))));
+        store.saveRole(null, new AccessStore.RoleInput("Second account", Set.of(new AccessStore.Grant("account", "102"))));
+        long secondRole = store.roles().stream().filter(r -> r.name().equals("Second account")).findFirst().orElseThrow().id();
+        store.create("second", PASSWORD, secondRole);
+        var second = login("second", PASSWORD);
+        String list = "/api/subscriptions";
+        String detail = list + "/7";
+        String summary = detail + "/summary";
+        mvc.perform(get(list).session(family).param("month", month.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value("7"))
+                .andExpect(jsonPath("$[0].attributes.amount_avg").value(15))
+                .andExpect(jsonPath("$[0].attributes.paid_dates.length()").value(1))
+                .andExpect(jsonPath("$[0].attributes.paid_dates[0].amount").value(10))
+                .andExpect(jsonPath("$[0].attributes.next_expected_match").doesNotExist())
+                .andExpect(jsonPath("$[0].attributes.notes").doesNotExist());
+        mvc.perform(get(list).session(second).param("month", month.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].attributes.amount_avg").value(999))
+                .andExpect(jsonPath("$[1].id").value("8"));
+        mvc.perform(get(list).session(admin).param("month", month.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3));
+        mvc.perform(get(detail).session(family).param("month", month.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.amount_max").value(20))
+                .andExpect(jsonPath("$.notes").doesNotExist());
+        mvc.perform(get(summary).session(family).param("month", month.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.annualAverage").value(-10))
+                .andExpect(jsonPath("$.overallAverage").value(-15))
+                .andExpect(jsonPath("$.rules.length()").value(0));
+        mvc.perform(get(summary).session(admin).param("month", month.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rules[0]").value("Private account rule"));
+        for (String path : List.of(list + "/8", list + "/8/summary", list + "/9")) {
+            mvc.perform(get(path).session(family).param("month", month.toString())).andExpect(status().isForbidden());
+        }
+        store.saveRole(roleId, new AccessStore.RoleInput("Family", Set.of(new AccessStore.Grant("budget", "12"))));
+        mvc.perform(get(list).session(family).param("month", month.toString())).andExpect(content().string("[]"));
+        mvc.perform(get(summary).session(family).param("month", month.toString())).andExpect(status().isForbidden());
     }
 }

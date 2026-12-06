@@ -10,8 +10,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.asg.rocketflyiii.config.FireflyProperties;
+import com.asg.rocketflyiii.access.WebAccess.Scope;
 import com.asg.rocketflyiii.controllers.SubscriptionController;
 import com.asg.rocketflyiii.firefly.api.FireflyClient;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
@@ -33,6 +35,7 @@ class SubscriptionControllerTest {
                                             builder,
                                             new FireflyProperties(
                                                     "https://firefly.test", "test-token"))))
+                    .defaultRequest(get("/").requestAttr("scope", new Scope(true, Set.of())))
                     .build();
 
     private void expectPage(String query, ResponseCreator response) {

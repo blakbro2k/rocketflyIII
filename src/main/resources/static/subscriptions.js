@@ -7,6 +7,8 @@ const subscriptionRefresh = document.querySelector("#subscription-refresh");
 
 async function loadSubscriptions() {
   subscriptionRefresh.disabled = true;
+  subscriptionTable.hidden = true;
+  subscriptionTable.tBodies[0].replaceChildren();
   subscriptionStatus.textContent = "Loading subscriptions from Firefly III…";
   try {
     const response = await fetch("/api/subscriptions?month=" + monthPicker.value, { cache: "no-store" });
@@ -34,12 +36,11 @@ async function loadSubscriptions() {
     subscriptionTable.tBodies[0].replaceWith(rows);
     subscriptionTable.hidden = subscriptions.length === 0;
     subscriptionStatus.textContent = subscriptions.length
-      ? subscriptions.length + (subscriptions.length === 1 ? " subscription" : " subscriptions") + " from Firefly III"
-      : "No subscriptions in Firefly III.";
+      ? subscriptions.length + (subscriptions.length === 1 ? " subscription" : " subscriptions")
+        + (subscriptions.some(s => s.attributes.scoped) ? " from your authorized accounts. Amounts reflect linked payments." : " from Firefly III")
+      : "No subscriptions available for this profile.";
   } catch {
-    subscriptionStatus.textContent = subscriptionTable.hidden
-      ? "Couldn’t load subscriptions from Firefly III. Select Refresh to try again."
-      : "Refresh failed. Showing the previous subscriptions.";
+    subscriptionStatus.textContent = "Couldn’t load subscriptions from Firefly III. Select Refresh to try again.";
   } finally {
     subscriptionRefresh.disabled = false;
   }
