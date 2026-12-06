@@ -52,6 +52,13 @@ signOut.onsubmit = async event => {
 };
 links.append(link("Display", "/display.html"), signOut);
 drawer.append(links);
+const version = document.createElement("footer");
+version.className = "settings-version";
+version.textContent = "RocketFlyIII · Version unavailable";
+drawer.append(version);
+api("/version.json").then(build => {
+  if (build?.version) version.textContent = `RocketFlyIII v${build.version}`;
+}).catch(() => {});
 api("/api/me").then(me => {
   if (me.roleId === 1) signOut.before(
     link("Profiles", "/profiles.html"), link("Roles", "/roles.html"), link("System", "/system.html")
