@@ -16,19 +16,20 @@ async function loadSubscription() {
     const { bill, annualAverage, overallAverage, rules } = await response.json();
     if (typeof bill.name !== "string" || typeof bill.active !== "boolean") throw new Error();
     document.querySelector("#name").textContent = bill.name;
-    document.title = bill.name + " · RocketFlyIII";
+    document.title = bill.name + " · Rocketfly III";
     const low = amount(bill.amount_min, bill.currency_code);
     const high = amount(bill.amount_max, bill.currency_code);
-    document.querySelector("#definition").textContent =
-      "Subscription matches transactions " + (low === high ? "of " + low : "between " + low + " and " + high)
-      + ". Repeats " + repeats(bill) + ".";
+    document.querySelector("#definition").textContent = bill.scoped
+      ? "Based on payments from your authorized accounts only. Global billing forecasts and rules are not shown."
+      : "Subscription matches transactions " + (low === high ? "of " + low : "between " + low + " and " + high)
+        + ". Repeats " + repeats(bill) + ".";
     const table = document.querySelector("#summary");
     for (const [label, value] of [
       ["Subscription is active", bill.active ? "Yes" : "No"],
       ["Next expected match", dateLabel(bill.next_expected_match)],
       ["Average subscription amount (" + month.slice(0, 4) + ")", amount(annualAverage, bill.currency_code)],
       ["Average subscription amount (overall)", amount(overallAverage, bill.currency_code)],
-      ["Related rules", rules.join("\n") || "None"]
+      ["Related rules", bill.scoped ? "Not shown for this profile" : rules.join("\n") || "None"]
     ]) {
       const row = table.tBodies[0].insertRow();
       const heading = document.createElement("th");

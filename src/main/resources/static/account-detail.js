@@ -101,7 +101,7 @@ async function showAccount() {
     if (!response.ok) throw new Error();
     const account = await response.json();
     document.querySelector("h1").textContent = account.name;
-    document.title = account.name + " · RocketFlyIII";
+    document.title = account.name + " · Rocketfly III";
     drawBalance(account);
     const expenses = account.transactions.filter(row => row.type === "withdrawal" && row.amount < 0);
     breakdown("#expenses", expenses, "category", account.currency);
@@ -131,8 +131,8 @@ async function showAccount() {
     const table = document.querySelector("#transactions");
     for (const row of account.transactions) {
       const tr = table.tBodies[0].insertRow();
-      for (const value of [row.description, money(row.amount, account.currency), money(row.balance, account.currency),
-        row.date, row.category, row.budget]) tr.insertCell().textContent = value || "—";
+      for (const value of [row.date, row.description, money(row.amount, account.currency), money(row.balance, account.currency),
+        row.category]) tr.insertCell().textContent = value || "—";
     }
     table.hidden = !account.transactions.length;
     if (table.hidden) document.querySelector("#transaction-status").textContent = "No transactions this month.";
