@@ -96,6 +96,32 @@ details p { color: #515575; padding-inline: .5rem; }
 #settings[open] { display: flex; flex-direction: column; }
 #settings[open] > * { flex-shrink: 0; }
 .settings-version { margin-top: auto; padding-top: 1rem; text-align: right; font-size: .85rem; color: #515575; overflow-wrap: anywhere; }
+.transfer-search { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; }
+.transfer-search label { display: grid; gap: .4rem; }
+.transfer-search input { font: inherit; padding: .5rem; max-width: 100%; }
+.transfer-candidate { border: 1px solid #d5cdf1; border-radius: .6rem; padding: 1rem; margin-top: 1rem; overflow-wrap: anywhere; }
+.transfer-candidate h2 { font-size: 1.25rem; }
+.transfer-candidate .transfer-card-title { margin-bottom: 1rem; font-size: 1.5rem; }
+.transfer-candidate:target { outline: 3px solid #7050ba; scroll-margin-top: 1rem; }
+.transfer-alternatives { display: flex; flex-wrap: wrap; gap: .5rem; }
+.transfer-alternatives a { padding: .3rem .6rem; border: 1px solid #7050ba; border-radius: .35rem; color: #493285; }
+.transfer-candidate strong { display: block; color: #6e4621; margin-top: .5rem; }
+.transfer-flow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.2fr) auto minmax(0, 1fr); align-items: center; gap: .5rem; margin-top: .75rem; }
+.transfer-node { display: grid; gap: .35rem; min-width: 0; padding: .8rem; border: 1px solid #d5cdf1; border-radius: .5rem; background: #f8f6fe; }
+.transfer-node small { color: #515575; }
+.transfer-account span { font-size: .85rem; }
+.transfer-record { background: #fff; border-color: #7050ba; text-decoration: none; color: inherit; text-align: center; }
+.transfer-record:hover, .transfer-record:focus-visible { background: #eee9fc; outline: 2px solid #7050ba; }
+.transfer-arrow { font-size: 1.5rem; text-align: center; color: #493285; }
+.transfer-proposed { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid #d5cdf1; }
+.transfer-suggested { border-color: #419260; background: #edf8f0; text-align: center; }
+.transfer-amount { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (max-width: 42rem) {
+  .transfer-flow { grid-template-columns: minmax(0, 1fr); gap: .4rem; }
+  .transfer-arrow { transform: rotate(90deg); }
+  .transfer-node { text-align: center; }
+  .transfer-flow + .transfer-flow { margin-top: 1.25rem; }
+}
 @media (prefers-reduced-motion: no-preference) {
   #settings[open] { animation: slide-in .18s ease-out; }
   @keyframes slide-in { from { transform: translateX(-100%); } }

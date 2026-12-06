@@ -160,9 +160,13 @@ public class FireflyClient {
     }
 
     public FireflyPage getAccountTransactions(long id, YearMonth month, int page) {
+        return getAccountTransactions(id, month.atDay(1), month.atEndOfMonth(), page);
+    }
+
+    public FireflyPage getAccountTransactions(long id, LocalDate start, LocalDate end, int page) {
         return getPage(
                 FireflyEndpoints.ACCOUNTS + "/" + id + "/transactions",
-                Map.of("start", month.atDay(1).toString(), "end", month.atEndOfMonth().toString()),
+                Map.of("start", start.toString(), "end", end.toString()),
                 page);
     }
 
