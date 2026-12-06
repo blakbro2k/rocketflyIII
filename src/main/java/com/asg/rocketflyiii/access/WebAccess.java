@@ -111,7 +111,8 @@ public class WebAccess implements WebMvcConfigurer, HandlerInterceptor {
                 String.valueOf(req.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
         if (profile.admin()
                 || Set.of("/api/me", "/api/me/currency-display", "/api/accounts", "/api/budgets",
-                                "/api/utilities/transfers")
+                                "/api/utilities/transfers", "/api/subscriptions",
+                                "/api/subscriptions/{id}", "/api/subscriptions/{id}/summary")
                         .contains(pattern))
             return true;
         var vars = (Map<?, ?>) req.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
