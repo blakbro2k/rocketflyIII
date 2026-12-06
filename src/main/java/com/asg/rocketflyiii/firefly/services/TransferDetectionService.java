@@ -25,9 +25,11 @@ public class TransferDetectionService {
         this.accounts = accounts;
     }
 
-    public record Leg(String journalId, String groupId, String account, LocalDate date,
+    public record AccountRef(String id, String name, String type) {}
+
+    public record Leg(String journalId, String groupId, String account, String accountId, LocalDate date,
                       String description, @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal amount,
-                      String currency) {}
+                      String currency, AccountRef originalSource, AccountRef originalDestination) {}
 
     public record Suggestion(Leg withdrawal, Leg deposit, long daysApart, boolean competing,
                              boolean recordedTransferOverlap) {}
@@ -45,11 +47,11 @@ public class TransferDetectionService {
     public List<Suggestion> detect(Scope scope, LocalDate start, LocalDate end) {
         if (start.isAfter(end) || ChronoUnit.DAYS.between(start, end) > 365)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a valid range of up to 366 days");
-        Map<String, String> visible = new LinkedHashMap<>();
+        Map<String, AccountRef> visible = new LinkedHashMap<>();
         for (String type : List.of("asset", "liability")) {
             for (var account : scope.visible("account", accounts.getAccounts(type))) {
                 String id = account.path("id").asText("");
-                if (!id.isBlank()) visible.put(id, account.path("attributes").path("name").asText(""));
+                if (!id.isBlank()) visible.put(id, new AccountRef(id, account.path("attributes").path("name").asText(""), type));
             }
         }
         if (visible.size() < 2) return List.of();
@@ -60,7 +62,7 @@ public class TransferDetectionService {
                 var splits = group.path("attributes").path("transactions");
                 if (!splits.isArray()) throw invalid();
                 for (var split : splits) {
-                    var entry = entry(id, group, split, visible, start, end);
+                    var entry = entry(id, group, split, visible, scope, start, end);
                     if (entry != null) entries.putIfAbsent(entry.leg().journalId(), entry);
                 }
             }
@@ -68,7 +70,7 @@ public class TransferDetectionService {
         return match(entries.values());
     }
 
-    private static Entry entry(String owner, JsonNode group, JsonNode split, Map<String, String> visible,
+    private static Entry entry(String owner, JsonNode group, JsonNode split, Map<String, AccountRef> visible, Scope scope,
                                LocalDate start, LocalDate end) {
         String type = split.path("type").asText("");
         String source = split.path("source_id").asText("");
@@ -87,11 +89,21 @@ public class TransferDetectionService {
             String groupId = group.path("id").asText("");
             if (amount.signum() == 0) return null;
             if (currency.isBlank() || journal.isBlank() || groupId.isBlank()) throw invalid();
-            return new Entry(new Leg(journal, groupId, visible.get(owner), date,
-                    split.path("description").asText(""), amount, currency), source, destination, type);
+            return new Entry(new Leg(journal, groupId, visible.get(owner).name(), owner, date,
+                    split.path("description").asText(""), amount, currency,
+                    accountRef(split, "source", source, visible, scope),
+                    accountRef(split, "destination", destination, visible, scope)), source, destination, type);
         } catch (java.time.DateTimeException | NumberFormatException ex) {
             throw invalid();
         }
+    }
+
+    private static AccountRef accountRef(JsonNode split, String side, String id,
+                                         Map<String, AccountRef> visible, Scope scope) {
+        if (visible.containsKey(id)) return visible.get(id);
+        if (!scope.allows("account", id)) return new AccountRef(null, null, null);
+        return new AccountRef(id, split.path(side + "_name").asText(""),
+                split.path(side + "_type").asText(""));
     }
 
     private static List<Suggestion> match(Collection<Entry> entries) {

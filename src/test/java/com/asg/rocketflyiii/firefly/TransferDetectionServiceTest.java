@@ -45,6 +45,14 @@ class TransferDetectionServiceTest {
         var pair = pairs.getFirst();
         assertEquals("11", pair.withdrawal().journalId());
         assertEquals("21", pair.deposit().journalId());
+        assertEquals("1", pair.withdrawal().accountId());
+        assertEquals("2", pair.deposit().accountId());
+        assertEquals("asset", pair.withdrawal().originalSource().type());
+        assertEquals("Expense account", pair.withdrawal().originalDestination().type());
+        assertEquals("Revenue account", pair.deposit().originalSource().type());
+        assertEquals("asset", pair.deposit().originalDestination().type());
+        assertEquals("Expense 99", pair.withdrawal().originalDestination().name());
+        assertEquals("Revenue 99", pair.deposit().originalSource().name());
         assertEquals(2, pair.daysApart());
         assertFalse(pair.competing());
         assertFalse(pair.recordedTransferOverlap());
@@ -78,6 +86,10 @@ class TransferDetectionServiceTest {
         assertEquals(1, pairs.size());
         assertFalse(pairs.getFirst().competing());
         assertFalse(pairs.getFirst().recordedTransferOverlap());
+        assertNull(pairs.getFirst().withdrawal().originalDestination().name());
+        assertNull(pairs.getFirst().withdrawal().originalDestination().id());
+        assertNull(pairs.getFirst().deposit().originalSource().type());
+        assertEquals("Account 1", pairs.getFirst().withdrawal().originalSource().name());
         verify(client, never()).getAccountTransactions(eq(3L), any(LocalDate.class), any(LocalDate.class), anyInt());
     }
 
@@ -106,7 +118,9 @@ class TransferDetectionServiceTest {
         return json.readTree("""
                 {"id":"%d","attributes":{"transactions":[{"transaction_journal_id":"%d","type":"%s",
                 "source_id":"%d","destination_id":"%d","date":"%sT12:00:00+00:00",
-                "amount":"%s","currency_code":"%s","description":"Fixture"}]}}
-                """.formatted(id, id, type, source, destination, date, amount, currency));
+                "amount":"%s","currency_code":"%s","description":"Fixture",
+                "source_name":"Revenue %d","source_type":"Revenue account",
+                "destination_name":"Expense %d","destination_type":"Expense account"}]}}
+                """.formatted(id, id, type, source, destination, date, amount, currency, source, destination));
     }
 }
