@@ -5,6 +5,8 @@ on:
     paths:
       - Dockerfile
       - distribution/**
+      - src/**
+      - pom.xml
       - .github/workflows/docker-distribution.yml
   release:
     types: [published]
@@ -27,7 +29,7 @@ jobs:
           python3 -m unittest discover -s . -p test_launch.py -v
           docker build --build-arg ROCKETFLY_VERSION=0.0.0 --target build -t rocketflyiii-build-check ..
           docker run --rm rocketflyiii-build-check sh -c 'jar xf target/rocketflyiii-*.jar BOOT-INF/classes/static/version.json && grep -Fx '\''{"version":"0.0.0"}'\'' BOOT-INF/classes/static/version.json'
-          docker run --rm rocketflyiii-build-check sh mvnw -B -Dtest=ProfileAccessTest test
+          docker run --rm rocketflyiii-build-check sh mvnw -B -Dtest=ProfileAccessTest,TransferDetectionServiceTest test
           docker build -t ghcr.io/blakbro2k/rocketflyiii:smoke ..
           docker compose up -d --pull never
           python3 -c "from launch import wait_for_startup; wait_for_startup('http://127.0.0.1:8080')"

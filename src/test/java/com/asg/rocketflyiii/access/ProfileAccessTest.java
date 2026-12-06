@@ -222,6 +222,19 @@ class ProfileAccessTest {
         var empty = new FireflyPage(List.of(), meta);
         when(firefly.getAccountsPage("asset", 1)).thenReturn(empty);
         when(firefly.getAccountsPage("liability", 1)).thenReturn(empty);
+        String transferPath = "/api/utilities/transfers";
+        mvc.perform(get(transferPath).servletPath(transferPath)
+                        .param("start", "2026-11-01").param("end", "2026-11-30"))
+                .andExpect(status().isUnauthorized());
+        for (var session : List.of(admin, family)) {
+            mvc.perform(get(transferPath).session(session)
+                            .param("start", "2026-11-01").param("end", "2026-11-30"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(0));
+        }
+        mvc.perform(get(transferPath).session(family)
+                        .param("start", "2026-11-30").param("end", "2026-11-01"))
+                .andExpect(status().isBadRequest());
         mvc.perform(get("/api/admin/resources").session(admin))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].kind").value("budget"));
