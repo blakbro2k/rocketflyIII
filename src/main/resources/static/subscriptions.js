@@ -1,5 +1,6 @@
 import { amount, dateLabel, paymentStatus, repeats } from "./subscription-format.js";
 import { monthPicker } from "./settings.js";
+import { navigationLink } from "./navigation.js";
 
 const subscriptionTable = document.querySelector("#subscription-table");
 const subscriptionStatus = document.querySelector("#subscription-status");
@@ -23,9 +24,8 @@ async function loadSubscriptions() {
         throw new Error("Invalid subscription");
       }
       const row = rows.insertRow();
-      const link = document.createElement("a");
-      link.href = "subscription.html?" + new URLSearchParams({ id, month: monthPicker.value });
-      link.textContent = attributes.name;
+      row.className = "nav-table-row";
+      const link = navigationLink(attributes.name, "subscription.html?" + new URLSearchParams({ id, month: monthPicker.value }), "nav-link nav-row-link");
       row.insertCell().append(link);
       const price = amount(attributes.amount_avg, attributes.currency_code);
       row.insertCell().textContent = price !== "—" && Number(attributes.amount_min) !== Number(attributes.amount_max) ? "≈ " + price : price;

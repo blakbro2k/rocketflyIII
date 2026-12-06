@@ -1,4 +1,5 @@
 import { loadActivity, renderChart } from "./budget-chart.js";
+import { navigationLink } from "./navigation.js";
 const budgetList = document.querySelector("#budget-list");
 const budgetStatus = document.querySelector("#budget-status");
 const budgetRefresh = document.querySelector("#budget-refresh");
@@ -38,18 +39,18 @@ async function loadBudgets() {
         throw new Error("Invalid budget");
       }
       const card = document.createElement("li");
-      const name = document.createElement("strong");
-      name.textContent = attributes.name;
-      const link = document.createElement("a");
-      link.className = "budget-link";
-      link.href = "budget.html?" + new URLSearchParams({ id, month });
-      link.append(name);
+      const link = navigationLink(attributes.name, "budget.html?" + new URLSearchParams({ id, month }), "nav-link budget-link");
+      const heading = document.createElement("div");
+      heading.className = "budget-link-heading";
+      heading.append(...link.children);
+      link.append(heading);
       const chart = document.createElement("div");
       chart.textContent = "Loading chart…";
       const status = document.createElement("small");
       status.className = attributes.active ? "budget-active" : "budget-inactive";
       status.textContent = attributes.active ? "Active" : "Inactive";
-      card.append(link, status, chart);
+      link.append(status, chart);
+      card.append(link);
       loadActivity(id, month).then(activity => {
         renderChart(chart, activity, { compact: true });
       }).catch(() => { chart.textContent = "Chart unavailable."; });

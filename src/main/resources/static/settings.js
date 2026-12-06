@@ -1,4 +1,5 @@
 import { currentMonth } from "./budget-chart.js";
+import { navigationLink } from "./navigation.js";
 
 const drawer = document.querySelector("#settings");
 export const monthPicker = drawer.querySelector("input");
@@ -20,10 +21,7 @@ monthPicker.addEventListener("change", () => {
 import { api } from "./access-ui.js";
 const links = document.createElement("nav");
 function link(title, path) {
-  const anchor = document.createElement("a");
-  anchor.textContent = title;
-  anchor.href = path;
-  return anchor;
+  return navigationLink(title, path, "nav-link settings-link");
 }
 const signOut = document.createElement("form");
 signOut.method = "post";

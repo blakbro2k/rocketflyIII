@@ -32,7 +32,7 @@ button, .overview-button {
   color: inherit;
   cursor: pointer;
 }
-.overview-button { display: inline-block; text-decoration: none; margin-bottom: .65rem; }
+.overview-button { display: inline-flex; align-items: center; gap: .65rem; min-height: 44px; text-decoration: none; margin-bottom: .65rem; }
 button:hover, .overview-button:hover { background: #f2edff; }
 summary:focus-visible, button:focus-visible { outline: 3px solid #6541bb; outline-offset: 3px; }
 #status, #budget-status, #subscription-status { margin: .65rem 0 1.8rem; color: #515575; }
@@ -60,7 +60,7 @@ details p { color: #515575; padding-inline: .5rem; }
 #budget-list li {
   flex: 0 0 min(15rem, 85%);
   min-width: 0;
-  padding: 1rem;
+  padding: 0;
   border: 1px solid #d5c9f2;
   border-radius: .55rem;
   background: #f4f0ff;
@@ -70,7 +70,6 @@ details p { color: #515575; padding-inline: .5rem; }
 @media (min-width: 52rem) {
   #budget-list li { flex-basis: calc((100% - 2.55rem) / 4); }
 }
-#budget-list strong { display: block; margin-bottom: .6rem; }
 #budget-list span { color: #515575; font-size: .9rem; }
 #budget-navigation { margin-top: .65rem; text-align: right; }
 #budget-navigation button:disabled { opacity: .5; cursor: default; }
@@ -81,8 +80,22 @@ details p { color: #515575; padding-inline: .5rem; }
 .month-picker { display: inline-flex; align-items: center; gap: .6rem; margin-top: 1rem; }
 .month-picker input { font: inherit; padding: .3rem; }
 #budget-list li { position: relative; }
-.budget-link { color: inherit; text-decoration: underline; text-underline-offset: .18em; }
-.budget-link::after { content: ""; position: absolute; inset: 0; border-radius: .55rem; }
+.nav-link, .nav-link:visited { color: #493285; text-decoration: none; font-weight: 650; }
+.nav-link:hover { color: #30215f; }
+.nav-label { min-width: 0; overflow-wrap: anywhere; }
+.nav-chevron { flex: none; font-size: 1.5rem; line-height: 1; font-weight: 700; }
+.budget-link { display: flex; flex-direction: column; align-items: center; gap: .5rem; height: 100%; min-height: 44px; padding: 1rem; border-radius: .55rem; }
+.budget-link:hover, .budget-link:focus-visible { background: #eae4fb; }
+.budget-link:focus-visible { outline-offset: -3px; }
+.budget-link-heading { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: .5rem; text-align: left; }
+#budget-list .budget-link-heading .nav-label { color: inherit; font-size: 1rem; }
+#budget-list .budget-link-heading .nav-chevron { color: inherit; font-size: 1.5rem; }
+.nav-table-row { position: relative; }
+.nav-table-row td { height: 44px; }
+.nav-table-row:hover, .nav-table-row:focus-within { background: #f2edff; }
+.nav-row-link { display: flex; align-items: center; justify-content: space-between; gap: .65rem; }
+.nav-row-link::after { content: ""; position: absolute; inset: 0; }
+.nav-row-link:focus-visible::after { outline: 3px solid #8055cd; outline-offset: -3px; }
 .budget-figure { margin: .8rem 0; display: grid; gap: .6rem; font-size: .9rem; }
 .budget-figure figcaption { display: grid; gap: .2rem; }
 .budget-pie { width: 4.5rem; aspect-ratio: 1; border-radius: 50%; background: #d6d9d7; }
@@ -176,7 +189,10 @@ details p { color: #515575; padding-inline: .5rem; }
 .access-page input, .access-page select { font: inherit; padding: .45rem; }
 .access-page label:has(input[type="checkbox"]) { display: block; }
 .access-page [hidden] { display: none; }
-#settings nav { display: grid; justify-items: start; gap: .5rem; margin-top: 1rem; }
+#settings nav { display: grid; gap: .5rem; margin-top: 1rem; }
+.settings-link { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 44px; padding: .6rem .8rem; border: 1px solid #d5cdf1; border-radius: .4rem; background: #faf8ff; }
+.settings-link:hover, .settings-link:focus-visible { background: #f2edff; }
+#settings nav form { justify-self: start; margin-top: .35rem; }
 
 #profiles form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; }
 #profiles strong { grid-column: 1 / -1; overflow-wrap: anywhere; }

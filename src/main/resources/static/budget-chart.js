@@ -50,7 +50,7 @@ export function renderChart(container, activity, { compact = false } = {}) {
     figure.append(caption);
     container.append(figure);
     if (compact) {
-      const link = container.parentElement?.querySelector(".budget-link");
+      const link = container.closest(".budget-link");
       if (link) link.title = [link.title, "Spent " + money(totals.spent, totals.currency) + " · " + caption.textContent].filter(Boolean).join("\n");
     }
   }
