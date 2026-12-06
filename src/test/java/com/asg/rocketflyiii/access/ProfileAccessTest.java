@@ -164,6 +164,15 @@ class ProfileAccessTest {
                                 admin))
                 .andExpect(status().isOk());
         var family = login("family", PASSWORD);
+        for (var session : List.of(admin, family)) {
+            mvc.perform(get("/version.json").session(session))
+                    .andExpect(status().isOk())
+                    .andExpect(
+                            jsonPath("$.version")
+                                    .value(
+                                            org.hamcrest.Matchers.matchesPattern(
+                                                    "\\d+\\.\\d+\\.\\d+(?:-SNAPSHOT)?")));
+        }
         for (String page : List.of("/profiles.html", "/roles.html", "/system.html")) {
             mvc.perform(get(page).session(family)).andExpect(status().isForbidden());
             mvc.perform(get(page).session(admin)).andExpect(status().isOk());

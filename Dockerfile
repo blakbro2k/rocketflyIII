@@ -1,7 +1,8 @@
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /src
 COPY . .
-RUN sh mvnw -B package -DskipTests
+ARG ROCKETFLY_VERSION
+RUN sh mvnw -B package -DskipTests ${ROCKETFLY_VERSION:+-Drocketfly.version=$ROCKETFLY_VERSION}
 
 FROM eclipse-temurin:21-jdk
 WORKDIR /app

@@ -25,7 +25,8 @@ jobs:
         working-directory: distribution
         run: |
           python3 -m unittest discover -s . -p test_launch.py -v
-          docker build --target build -t rocketflyiii-build-check ..
+          docker build --build-arg ROCKETFLY_VERSION=0.0.0 --target build -t rocketflyiii-build-check ..
+          docker run --rm rocketflyiii-build-check sh -c 'jar xf target/rocketflyiii-*.jar BOOT-INF/classes/static/version.json && grep -Fx '\''{"version":"0.0.0"}'\'' BOOT-INF/classes/static/version.json'
           docker run --rm rocketflyiii-build-check sh mvnw -B -Dtest=ProfileAccessTest test
           docker build -t ghcr.io/blakbro2k/rocketflyiii:smoke ..
           docker compose up -d --pull never
@@ -55,6 +56,7 @@ jobs:
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker buildx build --platform linux/amd64,linux/arm64 --push \
+            --build-arg "ROCKETFLY_VERSION=${TAG#v}" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             -t "$IMAGE:$TAG" .
           (cd distribution && zip ../rocketflyiii-local.zip README.md launch.py compose.yaml)
