@@ -1,4 +1,4 @@
-"""Install or update RocketFlyIII on a local Docker host."""
+"""Install or update Rocketfly III on a local Docker host."""
 import argparse
 from getpass import getpass
 import json
@@ -70,7 +70,7 @@ def configure():
     token = getpass("Firefly III personal access token (hidden): ").strip()
     if not token:
         raise ValueError("A Firefly III token is required.")
-    port = port_number(input("Local RocketFlyIII port [8080]: ").strip() or "8080")
+    port = port_number(input("Local Rocketfly III port [8080]: ").strip() or "8080")
     check_port(port)
     settings = {"FIREFLY_BASE_URL": url, "FIREFLY_API_TOKEN": token, "ROCKETFLY_PORT": str(port)}
     with os.fdopen(os.open(CONFIG, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as stream:
@@ -88,7 +88,7 @@ def wait_for_startup(base):
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise RuntimeError(
-                    f"RocketFlyIII did not become ready at {base}. Last error: {error}. "
+                    f"Rocketfly III did not become ready at {base}. Last error: {error}. "
                     "Check docker logs rocketflyiii-rocketflyiii-1."
                 ) from error
             time.sleep(min(1, remaining))

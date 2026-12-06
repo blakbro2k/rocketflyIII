@@ -1,4 +1,4 @@
-# Run RocketFlyIII on your PC
+# Run Rocketfly III on your PC
 
 Use a local Docker engine with Linux containers and Compose v2, plus Python 3.10 or newer. No source build is needed. For a remote server follow the [VPS guide](https://github.com/blakbro2k/rocketflyIII/blob/main/docs/vps.md).
 
@@ -13,8 +13,8 @@ Install [Python 3](https://www.python.org/downloads/windows/) with the Python la
 ```powershell
 $ErrorActionPreference = "Stop"
 Set-Location $HOME
-New-Item -ItemType Directory RocketFlyIII
-Set-Location RocketFlyIII
+New-Item -ItemType Directory rocketflyiii
+Set-Location rocketflyiii
 Invoke-WebRequest "https://github.com/blakbro2k/rocketflyIII/releases/latest/download/rocketflyiii-local.zip" -OutFile local.zip
 Expand-Archive local.zip -DestinationPath .
 py -3 launch.py
@@ -27,8 +27,8 @@ On macOS install [Python](https://www.python.org/downloads/macos/) and [Docker D
 On Ubuntu install [Docker Engine and its Compose plugin](https://docs.docker.com/engine/install/ubuntu/), run `sudo systemctl enable --now docker` and `sudo apt install python3 curl unzip`. Use an account with Docker access. Docker group membership grants root-level privileges.
 
 ```sh
-mkdir -m 700 ~/RocketFlyIII &&
-cd ~/RocketFlyIII &&
+mkdir -m 700 ~/rocketflyiii &&
+cd ~/rocketflyiii &&
 curl -fL https://github.com/blakbro2k/rocketflyIII/releases/latest/download/rocketflyiii-local.zip -o local.zip &&
 unzip local.zip &&
 python3 launch.py
@@ -36,8 +36,8 @@ python3 launch.py
 
 ## Complete setup
 
-1. Enter your Firefly III base URL and a personal access token from your Firefly profile. RocketFlyIII only reads Firefly data. For Firefly on this PC use `http://host.docker.internal:8080` with Firefly’s actual published port. On Linux the service must accept connections from the Docker bridge. Keep it firewalled or use its reachable HTTPS hostname.
-2. Choose a free port for RocketFlyIII. Use 18080 if Firefly occupies 8080. After startup the launcher prints the setup link and tries to open it. If needed, open the printed address yourself, such as `http://127.0.0.1:18080/setup.html`.
+1. Enter your Firefly III base URL and a personal access token from your Firefly profile. Rocketfly III only reads Firefly data. For Firefly on this PC use `http://host.docker.internal:8080` with Firefly’s actual published port. On Linux the service must accept connections from the Docker bridge. Keep it firewalled or use its reachable HTTPS hostname.
+2. Choose a free port for Rocketfly III. Use 18080 if Firefly occupies 8080. After startup the launcher prints the setup link and tries to open it. If needed, open the printed address yourself, such as `http://127.0.0.1:18080/setup.html`.
 3. Enter the one-time token printed in the terminal within 15 minutes and create your System Admin login. Sign in at the printed login URL.
 
 ## Daily operation

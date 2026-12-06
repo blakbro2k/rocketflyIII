@@ -1,21 +1,81 @@
-# RocketFlyIII
+# Rocketfly III
 
-RocketFlyIII is a self-hosted, read-only dashboard for households that manage their finances in Firefly III. See where your money went, how much is left in each budget, and which subscription payments to expect next.
+**Understand your Firefly III data. Make informed financial decisions.**
 
-[Download the local installer](https://github.com/blakbro2k/rocketflyIII/releases/latest/download/rocketflyiii-local.zip) · [PC quick start and upgrades](distribution/README.md) · [VPS hosting](docs/vps.md)
+Rocketfly III is a free, self-hosted, read-only companion for [Firefly III](https://www.firefly-iii.org/). It gives individuals and households a clearer view of their accounts, budgets, subscriptions and potential data inconsistencies without replacing their existing financial management system.
 
-## What it does
-
-- **Follow a budget through the month.** See how much you’ve spent and how much is left. Open a budget to see when spending picked up and which transactions contributed.
-- **Understand account activity.** Review balances and transactions, and see income, spending, and transfers separately. You can count incoming transfers as income in an account chart when that reflects how you fund the account.
-- **Keep track of subscriptions.** See which subscriptions are active, how much you’ve paid this period, and when the next payment is expected.
-- **Find potential transfers.** Under Utilities → Transfer Detection, choose a date range (up to 366 days). Compare withdrawals and deposits across your authorized asset and liability accounts using equal recorded amounts, currencies, and a two-day posting window. Review the original Firefly transaction IDs before correcting anything manually in Firefly III; competing matches and possible overlap with existing transfers are flagged. A match is not proof of a transfer. Search again after corrections to refresh the results.
-- **Share a household view.** Give each person a local profile and choose which accounts and budgets they can see.
+[Download the latest release](https://github.com/blakbro2k/rocketflyIII/releases/latest) · [PC installation and upgrades](distribution/README.md) · [VPS hosting](docs/vps.md) · [Development roadmap](https://github.com/blakbro2k/rocketflyIII/issues/66)
 
 <p align="center">
-  <img src="docs/images/family-budget.png" alt="RocketFlyIII’s September Family Budget shows $1,081.08 left to spend out of $16,575." width="480">
+  <img src="docs/images/family-budget.svg" alt="Illustrative Rocketfly III budget view with a $1,000 budget, $650 spent and $350 remaining." width="600">
 </p>
 
-## Why RocketFlyIII exists
+## Why Rocketfly III?
 
-A balance tells you what’s in an account. Planning the rest of the month takes a little more context. RocketFlyIII lets you review upcoming subscription payments alongside what your household has already spent. If a budget looks tight, you can follow the spending back to individual transactions. Everyone works from the same Firefly III records, with a view tailored to the accounts and budgets they can access.
+Firefly III is the system of record for your finances. Rocketfly III makes that information easier to explore, share and understand. It is designed around three principles:
+
+- **Read first.** Firefly III remains authoritative. Rocketfly III never creates, updates or deletes financial records in Firefly III.
+- **Household-friendly.** Share selected accounts and budgets with other members of your household through independent local profiles and roles.
+- **Explainable insights.** Show the records and reasoning behind a finding so you can investigate and decide what to do in Firefly III.
+
+## Features
+
+| Area | What you can do |
+| --- | --- |
+| Accounts | View asset and liability balances, grouped by account role. Explore monthly activity, daily balance trends, spending, income and transfers. |
+| Budgets | Browse monthly budget cards, see spending versus available limits, and inspect the transactions that contributed to a budget. |
+| Subscriptions | Review active and inactive subscriptions, payments, estimated amounts and authorized payment history. Admins can see the full subscription definition and expected dates. |
+| Transfer Detection | Discover possible transfers recorded as separate withdrawals and deposits. See both original transactions and a visual proposed transfer, with links to account activity and competing suggestions. |
+| Profiles and roles | Give each household member their own local login. Control access to accounts and budgets using local role grants, with subscription and utility access scoped to those grants. |
+| Display and settings | Select a reporting month, choose currency codes or symbols, and check the running application version from Settings. |
+
+### Transfer Detection
+
+Open **Utilities → Transfer Detection**, choose a date range of up to 366 days and search. Rocketfly III compares authorized asset and liability accounts for equal absolute amounts and currency within a two-day posting window.
+
+Each numbered suggestion shows the original withdrawal and deposit, their account types and descriptions, and the potential transfer between the accounts. Click an original transaction block to open the relevant account and month. Competing suggestions are cross-linked so you can review alternate matches.
+
+Matching amounts and nearby dates are evidence, not confirmation. Review the records before making any corrections manually in Firefly III. Existing transfers are excluded as candidate legs, and possible overlap with existing transfers is flagged.
+
+## How it works
+
+Rocketfly III runs alongside an existing Firefly III installation. One installation connects to one Firefly III instance using its API; no direct connection to financial institutions is required.
+
+| Component | Responsibility |
+| --- | --- |
+| Firefly III | Authoritative accounts, transactions, budgets, subscriptions and financial settings |
+| Rocketfly III | Read-only API integration, presentation, detection utilities and local authorization |
+| Local profiles database | Rocketfly III users, roles, account/budget grants and preferences |
+| Firefly III Data Importer | Execution of bank imports, separately from Rocketfly III |
+
+## Get started
+
+You need an existing Firefly III instance, a Firefly III personal access token, Docker with Compose v2, and Python 3.10 or newer.
+
+1. Download `rocketflyiii-local.zip` from the [latest release](https://github.com/blakbro2k/rocketflyIII/releases/latest).
+2. Extract it into a private installation folder. Start Docker Desktop on Windows/macOS, or Docker Engine on Linux.
+3. From that folder, run `py -3 launch.py` on Windows or `python3 launch.py` on macOS/Linux. Enter your Firefly III URL, API token and a free local port.
+4. Use the one-time setup token printed by the launcher to create your System Admin profile, then sign in at the displayed URL.
+
+See the [PC guide](distribution/README.md) for detailed setup, recovery and upgrades, or the [VPS guide](docs/vps.md) for reverse proxy and HTTPS hosting. Existing users should follow the documented upgrade procedure rather than deleting their profiles volume.
+
+## Privacy and access
+
+- The API token is used by the server to read Firefly III. Keep the installation folder and its `connection.json` private; the current launcher stores that token in the file.
+- The System Admin can manage local profiles and roles. Standard profiles see only the resources allowed by their current grants; a budget grant alone does not authorize subscription access.
+- Rocketfly III's local database and profile permissions are separate from Firefly III. Back up the local profiles volume and configuration before upgrading.
+- The default Docker installation binds to localhost. Follow the VPS guidance before making it remotely accessible.
+
+## Roadmap
+
+The project is under active development. Planned work includes account reconciliation against bank exports, importer-ready configuration generation, more refined transfer review, recurring subscription suggestions, and improved deployment and currency formatting. These are planned capabilities, not promises of features in the current release.
+
+Follow the [implementation roadmap](https://github.com/blakbro2k/rocketflyIII/issues/66) and [open issues](https://github.com/blakbro2k/rocketflyIII/issues) for details.
+
+## Development and contributions
+
+Rocketfly III uses Java 21, Spring Boot, a static JavaScript frontend, a local H2 profiles database and Docker distribution. Use the Maven wrapper from the repository root (`./mvnw verify` or `mvnw.cmd verify` on Windows). See [CONTRIBUTING.md](CONTRIBUTING.md) for the branch and pull request policy.
+
+Bug reports and suggestions are welcome. Please use synthetic examples and redact tokens, financial account details and other private information when opening a public issue.
+
+Licensed under the [GNU General Public License v3.0](LICENSE).

@@ -54,10 +54,10 @@ links.append(link("Display", "/display.html"), signOut);
 drawer.append(links);
 const version = document.createElement("footer");
 version.className = "settings-version";
-version.textContent = "RocketFlyIII · Version unavailable";
+version.textContent = "Rocketfly III · Version unavailable";
 drawer.append(version);
 api("/version.json").then(build => {
-  if (build?.version) version.textContent = `RocketFlyIII v${build.version}`;
+  if (build?.version) version.textContent = `Rocketfly III v${build.version}`;
 }).catch(() => {});
 api("/api/me").then(me => {
   if (me.roleId === 1) signOut.before(
