@@ -1,5 +1,6 @@
 import { monthPicker } from "./settings.js";
 import { api } from "./access-ui.js";
+import { formatAmount } from "./currency.js";
 
 const form = document.querySelector("#transfer-search");
 const start = document.querySelector("#start");
@@ -18,12 +19,14 @@ function addText(parent, tag, text) {
   return element;
 }
 
-function showLeg(parent, title, leg) {
+function showLeg(parent, title, type, leg) {
   const section = document.createElement("section");
-  addText(section, "h3", title);
+  addText(section, "h2", title);
+  addText(section, "p", formatAmount(leg.amount, leg.currency, { maximumFractionDigits: 12 })).className = "transfer-amount";
+  addText(section, "small", `Firefly transaction #${leg.groupId} · journal #${leg.journalId}`);
+  addText(section, "p", `Type: ${type}`);
   addText(section, "p", `${leg.account} · ${leg.date}`);
   addText(section, "p", leg.description || "No description");
-  addText(section, "small", `Firefly transaction #${leg.groupId} · journal #${leg.journalId}`);
   parent.append(section);
 }
 
@@ -31,11 +34,10 @@ function showSuggestion(suggestion) {
   const card = document.createElement("article");
   card.className = "transfer-candidate";
   const { withdrawal, deposit, daysApart, competing, recordedTransferOverlap } = suggestion;
-  addText(card, "h2", `${withdrawal.currency} ${withdrawal.amount}`);
   const legs = document.createElement("div");
   legs.className = "transfer-legs";
-  showLeg(legs, "Withdrawal", withdrawal);
-  showLeg(legs, "Deposit", deposit);
+  showLeg(legs, "Source", "Withdrawal", withdrawal);
+  showLeg(legs, "Destination", "Deposit", deposit);
   card.append(legs);
   addText(card, "p", `Why suggested: equal amount and currency; ${daysApart} day${daysApart === 1 ? "" : "s"} apart; distinct accounts.`);
   if (competing) addText(card, "strong", "Competing matches: at least one transaction has another possible partner.");

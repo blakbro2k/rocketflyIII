@@ -103,8 +103,9 @@ details p { color: #515575; padding-inline: .5rem; }
 .transfer-candidate h2 { font-size: 1.25rem; }
 .transfer-candidate strong { display: block; color: #6e4621; margin-top: .5rem; }
 .transfer-legs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem; }
-.transfer-legs h3 { margin-bottom: .4rem; }
 .transfer-legs p { margin: .4rem 0; }
+.transfer-amount { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.transfer-legs small { display: block; color: #515575; }
 @media (prefers-reduced-motion: no-preference) {
   #settings[open] { animation: slide-in .18s ease-out; }
   @keyframes slide-in { from { transform: translateX(-100%); } }
