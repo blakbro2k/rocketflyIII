@@ -59,6 +59,11 @@ public class AccessController {
         return profile;
     }
 
+    @GetMapping("/api/me/reconciliation")
+    public boolean canReconcile(@RequestAttribute WebAccess.Scope scope) {
+        return scope.canReconcile();
+    }
+
     @GetMapping("/api/admin/profiles")
     public List<AccessStore.Profile> profiles() {
         return store.profiles();

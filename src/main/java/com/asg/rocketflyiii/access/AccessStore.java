@@ -17,7 +17,15 @@ public class AccessStore implements UserDetailsService {
         }
     }
 
-    public record Grant(String kind, String id) {}
+    public record Grant(String kind, String id) {
+        public static final Grant RECONCILIATION = new Grant("utility", "reconciliation");
+
+        boolean valid() {
+            return equals(RECONCILIATION)
+                    || (("account".equals(kind) || "budget".equals(kind))
+                            && id != null && id.matches("[1-9][0-9]{0,18}"));
+        }
+    }
 
     public record Role(long id, String name, List<Grant> grants) {}
 
@@ -159,11 +167,7 @@ public class AccessStore implements UserDetailsService {
             db.sql("delete from rf_grant where role_id=?").param(id).update();
         }
         for (var grant : input.grants()) {
-            if (grant == null
-                    || !("account".equals(grant.kind()) || "budget".equals(grant.kind()))
-                    || grant.id() == null
-                    || !grant.id().matches("[1-9][0-9]{0,18}"))
-                throw bad("Invalid resource grant.");
+            if (grant == null || !grant.valid()) throw bad("Invalid resource grant.");
             db.sql("insert into rf_grant values (?,?,?)")
                     .params(id, grant.kind(), grant.id())
                     .update();

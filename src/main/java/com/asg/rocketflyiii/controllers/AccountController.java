@@ -3,6 +3,7 @@ package com.asg.rocketflyiii.controllers;
 import com.asg.rocketflyiii.access.WebAccess.Scope;
 import com.asg.rocketflyiii.firefly.dto.AccountActivity;
 import com.asg.rocketflyiii.firefly.services.FireflyAccountService;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Set;
@@ -32,6 +33,20 @@ public class AccountController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported account type");
         }
         return scope.visible("account", accounts.getAccounts(type));
+    }
+
+    public record AuditSelection(long accountId, LocalDate start, LocalDate end) {}
+
+    @GetMapping("/api/accounts/{id}/reconciliation")
+    public AuditSelection selectAudit(
+            @PathVariable long id,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate start,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end) {
+        if (end.isBefore(start)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "End date precedes start date");
+        }
+        accounts.requireAuditableAccount(id, end);
+        return new AuditSelection(id, start, end);
     }
 
     @GetMapping("/api/accounts/{id}/activity")

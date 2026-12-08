@@ -65,6 +65,10 @@ public class WebAccess implements WebMvcConfigurer, HandlerInterceptor {
             return admin || grants.contains(new AccessStore.Grant(kind, id));
         }
 
+        public boolean canReconcile() {
+            return admin || grants.contains(AccessStore.Grant.RECONCILIATION);
+        }
+
         public String visibleName(JsonNode split, String field, String kind) {
             if (!allows(kind, split.path(field + "_id").asText(""))) return null;
             return split.path(field + "_name").asText(null);
@@ -110,7 +114,7 @@ public class WebAccess implements WebMvcConfigurer, HandlerInterceptor {
         String pattern =
                 String.valueOf(req.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
         if (profile.admin()
-                || Set.of("/api/me", "/api/me/currency-display", "/api/accounts", "/api/budgets",
+                || Set.of("/api/me", "/api/me/reconciliation", "/api/me/currency-display", "/api/accounts", "/api/budgets",
                                 "/api/utilities/transfers", "/api/subscriptions",
                                 "/api/subscriptions/{id}", "/api/subscriptions/{id}/summary")
                         .contains(pattern))
@@ -118,6 +122,7 @@ public class WebAccess implements WebMvcConfigurer, HandlerInterceptor {
         var vars = (Map<?, ?>) req.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
         if (vars != null
                 && (pattern.equals("/api/accounts/{id}/activity")
+                        || (pattern.equals("/api/accounts/{id}/reconciliation") && scope.canReconcile())
                         || pattern.equals("/api/budgets/{id}/activity"))) {
             String kind = pattern.startsWith("/api/accounts/") ? "account" : "budget";
             if (scope.allows(kind, String.valueOf(vars.get("id")))) return true;

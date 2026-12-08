@@ -24,6 +24,8 @@ public class ResourceDiscovery {
                     "account",
                     FireflyPage.collect(page -> client.getAccountsPage(type, page)));
         add(resources, "budget", FireflyPage.collect(client::getBudgetsPage));
+        var utility = AccessStore.Grant.RECONCILIATION;
+        resources.add(new Resource(utility.kind(), utility.id(), "Account Reconciliation"));
         return resources;
     }
 
