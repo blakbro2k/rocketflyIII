@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Account Reconciliation · Rocketfly III</title>
+  <link rel="stylesheet" href="accounts.css">
+  <script type="module" src="reconciliation.js"></script>
+</head>
+<body>
+  <header><button id="open-settings" aria-label="Open settings" aria-haspopup="dialog">⚙</button><span class="brand"><img src="rocket-mark.svg" alt="">Rocketfly III</span></header>
+  <dialog id="settings" aria-labelledby="settings-title">
+    <div class="heading"><h2 id="settings-title">Settings</h2><button type="button" aria-label="Close settings">Close</button></div>
+    <label class="month-picker">Reporting month <input type="month" id="budget-month" required></label>
+  </dialog>
+  <main class="panel">
+    <a class="overview-button" href="/">← Overview</a>
+    <h1>Account Reconciliation</h1>
+    <p>Choose the account and statement dates to audit. Both dates are included.</p>
+    <form id="audit" class="transfer-search">
+      <label>Firefly account <select id="account" required></select></label>
+      <label>Start date <input type="date" id="start" required></label>
+      <label>End date <input type="date" id="end" required></label>
+      <button id="continue" disabled>Continue to bank CSV</button>
+    </form>
+    <p role="status" id="status"></p>
+    <section id="upload" hidden aria-labelledby="upload-heading">
+      <h2 id="upload-heading" tabindex="-1">Bank CSV</h2>
+      <label>Select the statement export <input type="file" id="csv" accept=".csv,text/csv"></label>
+      <p>Column mapping and transaction preview will be available in a later update.</p>
+    </section>
+  </main>
+</body>
+</html>

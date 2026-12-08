@@ -209,6 +209,26 @@ class ProfileAccessTest {
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/subscriptions/7/summary").param("month", "2026-11").session(family))
                 .andExpect(status().isForbidden());
+        String audit = "/api/accounts/101/reconciliation";
+        String day = "2025-01-31";
+        when(firefly.getDatedAccount(101, java.time.LocalDate.parse(day)))
+                .thenReturn(json.readTree("{\"type\":\"asset\"}"));
+        mvc.perform(get(audit).param("start", day).param("end", day).session(admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.end").value(day));
+        mvc.perform(get(audit).param("start", "2025-02-01").param("end", day).session(admin))
+                .andExpect(status().isBadRequest());
+        for (var grants : List.of(Set.of(new AccessStore.Grant("account", "101")),
+                Set.of(AccessStore.Grant.RECONCILIATION))) {
+            store.saveRole(role.id(), new AccessStore.RoleInput("Family", grants));
+            mvc.perform(get(audit).param("start", day).param("end", day).session(family))
+                    .andExpect(status().isForbidden());
+        }
+        store.saveRole(role.id(), new AccessStore.RoleInput("Family",
+                Set.of(AccessStore.Grant.RECONCILIATION, new AccessStore.Grant("account", "101"))));
+        mvc.perform(get(audit).param("start", day).param("end", day).session(family))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/accounts/102/reconciliation").param("start", day).param("end", day).session(family))
+                .andExpect(status().isForbidden());
         verifySubscriptionGrants(admin, family, role.id());
         mvc.perform(get("/api/accounts/12/activity?month=2026-11").session(family))
                 .andExpect(status().isForbidden());
@@ -232,6 +252,11 @@ class ProfileAccessTest {
         mvc.perform(get(transferPath).servletPath(transferPath)
                         .param("start", "2026-11-01").param("end", "2026-11-30"))
                 .andExpect(status().isUnauthorized());
+        mvc.perform(get(transferPath).session(family)
+                        .param("start", "2026-11-01").param("end", "2026-11-30"))
+                .andExpect(status().isForbidden());
+        store.saveRole(role.id(), new AccessStore.RoleInput("Family",
+                Set.of(AccessStore.Grant.TRANSFERS, new AccessStore.Grant("budget", "12"))));
         for (var session : List.of(admin, family)) {
             mvc.perform(get(transferPath).session(session)
                             .param("start", "2026-11-01").param("end", "2026-11-30"))

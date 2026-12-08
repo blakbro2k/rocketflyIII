@@ -10,7 +10,7 @@ function draw(selected) {
   editor.hidden = role?.id === 1;
   remove.hidden = !role;
   const grants = selected ?? role?.grants ?? [];
-  for (const kind of ["account", "budget"]) {
+  for (const kind of ["account", "budget", "utility"]) {
     const list = document.getElementById(kind);
     list.replaceChildren();
     const known = new Map(resources.filter(r => r.kind === kind).map(r => [r.id, r.name]));
