@@ -20,8 +20,10 @@ public class AccessStore implements UserDetailsService {
     public record Grant(String kind, String id) {
         public static final Grant RECONCILIATION = new Grant("utility", "reconciliation");
 
+        public static final Grant TRANSFERS = new Grant("utility", "transfers");
+
         boolean valid() {
-            return equals(RECONCILIATION)
+            return equals(RECONCILIATION) || equals(TRANSFERS)
                     || (("account".equals(kind) || "budget".equals(kind))
                             && id != null && id.matches("[1-9][0-9]{0,18}"));
         }

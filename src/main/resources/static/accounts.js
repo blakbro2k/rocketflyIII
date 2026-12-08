@@ -94,3 +94,6 @@ import { api } from "./access-ui.js";
 api("/api/me/reconciliation").then(allowed => {
   document.querySelector("#reconciliation-link").hidden = !allowed;
 }).catch(() => {});
+api("/api/me/transfers").then(allowed => {
+  document.querySelector("#transfers-link").hidden = !allowed;
+}).catch(() => {});

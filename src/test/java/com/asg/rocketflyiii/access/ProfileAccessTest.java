@@ -252,6 +252,11 @@ class ProfileAccessTest {
         mvc.perform(get(transferPath).servletPath(transferPath)
                         .param("start", "2026-11-01").param("end", "2026-11-30"))
                 .andExpect(status().isUnauthorized());
+        mvc.perform(get(transferPath).session(family)
+                        .param("start", "2026-11-01").param("end", "2026-11-30"))
+                .andExpect(status().isForbidden());
+        store.saveRole(role.id(), new AccessStore.RoleInput("Family",
+                Set.of(AccessStore.Grant.TRANSFERS, new AccessStore.Grant("budget", "12"))));
         for (var session : List.of(admin, family)) {
             mvc.perform(get(transferPath).session(session)
                             .param("start", "2026-11-01").param("end", "2026-11-30"))

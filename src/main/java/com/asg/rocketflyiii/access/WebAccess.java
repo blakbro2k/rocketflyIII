@@ -65,6 +65,10 @@ public class WebAccess implements WebMvcConfigurer, HandlerInterceptor {
             return admin || grants.contains(new AccessStore.Grant(kind, id));
         }
 
+        public boolean canDetectTransfers() {
+            return admin || grants.contains(AccessStore.Grant.TRANSFERS);
+        }
+
         public boolean canReconcile() {
             return admin || grants.contains(AccessStore.Grant.RECONCILIATION);
         }
@@ -114,8 +118,9 @@ public class WebAccess implements WebMvcConfigurer, HandlerInterceptor {
         String pattern =
                 String.valueOf(req.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
         if (profile.admin()
+                || (pattern.equals("/api/utilities/transfers") && scope.canDetectTransfers())
                 || Set.of("/api/me", "/api/me/reconciliation", "/api/me/currency-display", "/api/accounts", "/api/budgets",
-                                "/api/utilities/transfers", "/api/subscriptions",
+                                "/api/me/transfers", "/api/subscriptions",
                                 "/api/subscriptions/{id}", "/api/subscriptions/{id}/summary")
                         .contains(pattern))
             return true;

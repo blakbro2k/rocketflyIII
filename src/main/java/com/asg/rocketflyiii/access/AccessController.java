@@ -59,6 +59,11 @@ public class AccessController {
         return profile;
     }
 
+    @GetMapping("/api/me/transfers")
+    public boolean canDetectTransfers(@RequestAttribute WebAccess.Scope scope) {
+        return scope.canDetectTransfers();
+    }
+
     @GetMapping("/api/me/reconciliation")
     public boolean canReconcile(@RequestAttribute WebAccess.Scope scope) {
         return scope.canReconcile();
