@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { parseCsv, preview, displayMoney } from "../src/main/resources/static/bank-csv.js";
+
+const audit = {start:"2025-01-01",end:"2025-01-31",format:"MDY",number:"1234",currency:"USD"};
+const map = {date:0,description:1,amount:2};
+function run(lines, mapping = map, options = audit) {
+  return preview(parseCsv(lines), mapping, options);
+}
+test("source lines survive quoted CRLF, escaped quotes and filtering", () => {
+  const result = run('date,memo,amount\r\n12/31/2024,"Groceries, ""holiday""\r\ncredit",12.50\r\n1/4/2025,Bus,bad');
+  assert.equal(result.rows[0].description,'Groceries, "holiday"\ncredit');
+  assert.equal(result.rows[0].outside,true);
+  assert.equal(result.rows[1].line,4);
+  assert.match(result.rows[1].problems.join(),/Amount/);
+  assert.equal(result.eligible,0);
+});
+test("both boundary dates count and repeated occurrences retain exact amounts", () => {
+  const result = run("date,memo,amount\n1/1/2025,A,-0.10\n1/1/2025,A,-0.10\n1/31/2025,B,0.30\n2/1/2025,C,400");
+  assert.equal(result.inRange,3);
+  assert.deepEqual(result.rows.map(r=>r.repeat),[true,true,undefined,undefined]);
+  assert.equal(displayMoney(result.outgoing),"0.20");
+  assert.equal(displayMoney(result.incoming),"0.30");
+});
+test("header only is valid while malformed rows carry explicit errors", () => {
+  assert.deepEqual(run("date,memo,amount").rows,[]);
+  assert.match(run("date,memo,amount\n2/30/2025,x,1").rows[0].problems.join(),/date/i);
+  assert.throws(()=>parseCsv('a,b\n"oops'),/Unclosed/);
+  assert.throws(()=>run("a,b,c",{...map,debit:1}),/Map date/);
+});
+test("separate columns, statement account and posted currency", () => {
+  const result = run("date,memo,debit,credit,number,currency\n1/2/2025,Other bank,1,0,1234,USD\n1/2/2025,x,2,3,1234,USD\n1/2/2025,y,0,9,2345,CAD",
+    {date:0,description:1,debit:2,credit:3,account:4,currency:5});
+  assert.equal(result.eligible,1);
+  assert.equal(displayMoney(result.outgoing),"1.00");
+  assert.match(result.rows[1].problems.join(),/debit and credit/);
+  assert.equal(result.rows[2].problems.length,2);
+});

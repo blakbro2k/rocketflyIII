@@ -1,3 +1,4 @@
+import { parseCsv, preview, displayMoney } from "./bank-csv.js";
 import { api } from "./access-ui.js";
 import { monthPicker } from "./settings.js";
 
@@ -19,7 +20,7 @@ form.addEventListener("input", () => {
   revision++;
   end.min = start.value;
   upload.hidden = true;
-  csv.value = "";
+  resetCsv();
   status.textContent = "";
   next.disabled = !account.options.length;
 });
@@ -29,7 +30,7 @@ form.addEventListener("submit", async event => {
   const current = ++revision;
   next.disabled = true;
   upload.hidden = true;
-  csv.value = "";
+  resetCsv();
   status.textContent = "Checking account and dates…";
   try {
     const dates = new URLSearchParams({start: start.value, end: end.value});
@@ -45,10 +46,122 @@ form.addEventListener("submit", async event => {
   }
 });
 
+const byId = id => document.getElementById(id);
+const mapping = byId("mapping"), result = byId("preview"), feedback = byId("csv-status");
+let source = "", records = [], report, page = 0, readVersion = 0;
+const labels = {
+  date:"Transaction date", posted:"Posting date (optional)", description:"Description",
+  amount:"Signed posted amount", debit:"Debit / money out", credit:"Credit / money in",
+  currency:"Posted currency (optional)", account:"Statement account number (optional)"
+};
+const aliases = {
+  date:["date","transaction date"], posted:["posting date","post date"], description:["description","memo"],
+  amount:["amount","signed amount"], debit:["debit","withdrawal"], credit:["credit","deposit"],
+  currency:["currency","currency code"], account:["account number","statement account number"]
+};
+function resetCsv() {
+  readVersion++;
+  csv.value = "";
+  source = "";
+  records = [];
+  report = null;
+  result.hidden = mapping.hidden = true;
+  feedback.textContent = "";
+  mapping.reset();
+}
+function readColumns() {
+  records = [];
+  byId("columns").replaceChildren();
+  result.hidden = true;
+  try {
+    const delimiter = byId("delimiter").value;
+    records = parseCsv(source, delimiter === "tab" ? "\t" : delimiter);
+    const headers = records[0].fields;
+    for (const [key,title] of Object.entries(labels)) {
+      const label = document.createElement("label"), select = document.createElement("select");
+      select.name = key;
+      select.add(new Option("Choose column", ""));
+      headers.forEach((header,i) => select.add(new Option((i+1) + ". " + header, String(i))));
+      const guess = headers.findIndex(h => aliases[key].includes(h.trim().toLowerCase()));
+      if (guess >= 0) select.value = String(guess);
+      label.append(title + " ",select);
+      byId("columns").append(label);
+    }
+    feedback.textContent = "";
+  } catch (error) { feedback.textContent = error.message; }
+}
+csv.addEventListener("change", async () => {
+  const version = ++readVersion, file = csv.files[0];
+  report = null; source = ""; records = [];
+  mapping.reset();
+  result.hidden = mapping.hidden = true;
+  feedback.textContent = "";
+  if (!file) return;
+  try {
+    if (file.size > 10 * 1024 * 1024) throw Error("Choose a CSV smaller than 10 MiB.");
+    const content = await file.text();
+    if (version !== readVersion) return;
+    source = content;
+    mapping.hidden = false;
+    readColumns();
+  } catch (error) { if (version === readVersion) feedback.textContent = error.message; }
+});
+byId("delimiter").addEventListener("change",readColumns);
+mapping.addEventListener("input", () => { result.hidden = true; report = null; });
+function renderPage() {
+  const body = byId("rows");
+  body.replaceChildren();
+  for (const row of report.rows.slice(page*50,(page+1)*50)) {
+    const tr = body.insertRow(), notes = [...row.problems];
+    if (row.outside) notes.push("Outside audit period");
+    if (row.repeat) notes.push("Repeated occurrence");
+    for (const value of [row.line,row.date,row.posted,row.description,row.amount == null ? "" : displayMoney(row.amount)])
+      tr.insertCell().textContent = value ?? "";
+    const cell = tr.insertCell();
+    if (notes.length) {
+      const mark = document.createElement("mark");
+      mark.textContent = notes.join(" · ");
+      cell.append(mark);
+    } else cell.textContent = "Ready";
+  }
+  const pages = Math.max(1,Math.ceil(report.rows.length/50));
+  byId("page").textContent = "Page " + (page+1) + " of " + pages;
+  byId("previous").disabled = page === 0;
+  byId("following").disabled = page+1 >= pages;
+}
+byId("previous").onclick = () => { page--; renderPage(); };
+byId("following").onclick = () => { page++; renderPage(); };
+mapping.addEventListener("submit", event => {
+  event.preventDefault();
+  if (!records.length) return;
+  const map = {};
+  for (const key of Object.keys(labels)) {
+    const value = mapping.elements.namedItem(key).value;
+    map[key] = value === "" ? null : Number(value);
+  }
+  const choice = account.selectedOptions[0], currency = choice.dataset.currency;
+  try {
+    report = preview(records,map,{start:start.value,end:end.value,format:byId("format").value,
+      number:choice.dataset.number,currency,reverse:byId("reverse").checked});
+    const errors = report.rows.filter(r => r.problems.length).length;
+    const outside = report.rows.filter(r => r.outside).length;
+    feedback.textContent = errors + " rows with errors · " + outside + " outside the audit period";
+    byId("totals").textContent = [choice.text,csv.files[0].name,report.inRange + " rows in range",
+      report.eligible + " rows included in totals","Money in " + currency + " " + displayMoney(report.incoming),
+      "Money out " + currency + " " + displayMoney(report.outgoing)].join(" · ");
+    page = 0; renderPage(); result.hidden = false;
+  } catch (error) { result.hidden = true; feedback.textContent = error.message; }
+});
+
 try {
   if (!await api("/api/me/reconciliation")) throw new Error("Access denied.");
   const groups = await Promise.all(["asset", "liability"].map(type => api("/api/accounts?type=" + type)));
-  for (const item of groups.flat()) account.add(new Option(item.attributes.name, item.id));
+  for (const item of groups.flat()) {
+    const option = new Option(item.attributes.name, item.id);
+    option.dataset.currency = item.attributes.currency_code || "";
+    option.dataset.number = item.attributes.account_number || "";
+    account.add(option);
+  }
   next.disabled = !account.options.length;
   if (next.disabled) status.textContent = "No accessible asset or liability accounts.";
 } catch (error) {

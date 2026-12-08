@@ -27,7 +27,20 @@
     <section id="upload" hidden aria-labelledby="upload-heading">
       <h2 id="upload-heading" tabindex="-1">Bank CSV</h2>
       <label>Select the statement export <input type="file" id="csv" accept=".csv,text/csv"></label>
-      <p>Column mapping and transaction preview will be available in a later update.</p>
+      <form id="mapping" hidden>
+        <h3>Map statement columns</h3>
+        <label>Delimiter <select id="delimiter"><option value=",">Comma</option><option value=";">Semicolon</option><option value="tab">Tab</option></select></label>
+        <label>Source date format <select id="format" required><option value="">Choose format</option><option value="YMD">YYYY-MM-DD</option><option value="MDY">M/D/YYYY</option><option value="DMY">D/M/YYYY</option></select></label>
+        <div id="columns" class="transfer-search"></div>
+        <label><input type="checkbox" id="reverse"> Signed amounts use positive values for money out</label>
+        <button>Preview transactions</button>
+      </form>
+      <p role="status" id="csv-status"></p>
+      <section id="preview" hidden aria-label="Transaction preview">
+        <p id="totals"></p>
+        <div style="overflow-x:auto"><table><thead><tr><th>Source line</th><th>Date</th><th>Posting date</th><th>Description</th><th>Signed amount</th><th>Review</th></tr></thead><tbody id="rows"></tbody></table></div>
+        <button type="button" id="previous">Previous</button> <span id="page"></span> <button type="button" id="following">Next</button>
+      </section>
     </section>
   </main>
 </body>
