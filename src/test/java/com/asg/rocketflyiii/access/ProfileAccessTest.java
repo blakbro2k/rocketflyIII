@@ -220,6 +220,8 @@ class ProfileAccessTest {
         for (var grants : List.of(Set.of(new AccessStore.Grant("account", "101")),
                 Set.of(AccessStore.Grant.RECONCILIATION))) {
             store.saveRole(role.id(), new AccessStore.RoleInput("Family", grants));
+            mvc.perform(get(audit + "/ledger").param("start", day).param("end", day).session(family))
+                    .andExpect(status().isForbidden());
             mvc.perform(get(audit).param("start", day).param("end", day).session(family))
                     .andExpect(status().isForbidden());
         }

@@ -53,6 +53,12 @@
         <h2 id="preview-heading" tabindex="-1">Transaction preview</h2>
         <dl id="error-key"></dl>
         <p id="totals"></p>
+        <form id="compare">
+          <label>Posting tolerance (days, 0–7) <input id="tolerance" type="number" min="0" max="7" step="1" value="2" required></label>
+          <button>Compare with Firefly</button>
+        </form>
+        <p role="status" id="comparison-status"></p>
+        <details id="ledger-only" hidden><summary>Unmatched Firefly entries</summary><ul></ul></details>
         <table><thead><tr><th>Source line</th><th>Date</th><th>Posting date</th><th>Description</th><th>Signed amount</th><th>Review</th></tr></thead><tbody id="rows"></tbody></table>
         <div class="pager"><button type="button" id="previous">Previous</button> <span id="page"></span> <button type="button" id="following">Next</button></div>
       </section>

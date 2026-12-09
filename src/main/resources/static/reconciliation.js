@@ -1,4 +1,5 @@
 import { parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
+import { reconcile } from "./reconcile-ledger.js";
 import { api } from "./access-ui.js";
 import { monthPicker } from "./settings.js";
 
@@ -50,6 +51,14 @@ const byId = id => document.getElementById(id);
 const mapping = byId("mapping"), result = byId("preview"), feedback = byId("csv-status");
 const mappingError = byId("mapping-error");
 let source = "", records = [], report, page = 0, readVersion = 0;
+let comparison, comparisonVersion = 0;
+function clearComparison() {
+  comparisonVersion++;
+  comparison = null;
+  byId("comparison-status").textContent = "";
+  byId("ledger-only").hidden = true;
+  byId("ledger-only").querySelector("ul").replaceChildren();
+}
 const labels = {
   date:"Transaction date", posted:"Posting date (optional)", description:"Description",
   amount:"Amount", debit:"Debit / money out", credit:"Credit / money in",
@@ -66,6 +75,7 @@ const aliases = {
   currency:["currency","currency code"], account:["account number","statement account number"]
 };
 function resetCsv() {
+  clearComparison();
   readVersion++;
   csv.value = "";
   source = "";
@@ -77,6 +87,7 @@ function resetCsv() {
   mapping.reset();
 }
 function readColumns() {
+  clearComparison();
   mappingError.textContent = "";
   records = [];
   byId("columns").replaceChildren();
@@ -114,6 +125,7 @@ function readColumns() {
   } catch (error) { feedback.textContent = error.message; }
 }
 csv.addEventListener("change", async () => {
+  clearComparison();
   const version = ++readVersion, file = csv.files[0];
   report = null; source = ""; records = [];
   mappingError.textContent = "";
@@ -132,6 +144,7 @@ csv.addEventListener("change", async () => {
 });
 byId("delimiter").addEventListener("change",readColumns);
 mapping.addEventListener("input", event => {
+  clearComparison();
   mappingError.textContent = "";
   if (event.target === byId("reverse")) {
     if (report) updatePreview();
@@ -175,6 +188,12 @@ function renderPage() {
       ready.textContent = "Ready";
       cell.append(ready);
     }
+    if (comparison?.results.has(row.line)) {
+      if (!notes.length) cell.replaceChildren();
+      const outcome = document.createElement("div");
+      outcome.textContent = comparison.results.get(row.line);
+      cell.append(outcome);
+    }
     Array.from(tr.cells).forEach((field, index) => {
       field.dataset.label = headings[index].textContent;
     });
@@ -195,6 +214,7 @@ mapping.addEventListener("submit", event => {
 });
 
 function updatePreview() {
+  clearComparison();
   mappingError.textContent = "";
   if (!records.length) return;
   const map = {};
@@ -218,6 +238,7 @@ function updatePreview() {
       const entry = document.createElement("div");
       term.textContent = label;
       detail.textContent = " – " + reviewExplanations[label];
+      if (label === "Repeated occurrence" || label === "Outside audit period") entry.className = "warning";
       entry.append(term, detail);
       legend.append(entry);
     }
@@ -228,6 +249,48 @@ function updatePreview() {
     renderPage(); result.hidden = false;
   } catch (error) { report = null; result.hidden = true; feedback.textContent = ""; mappingError.textContent = error.message; }
 }
+
+byId("tolerance").addEventListener("input", () => {
+  clearComparison();
+  if (report) renderPage();
+});
+byId("compare").addEventListener("submit", async event => {
+  event.preventDefault();
+  clearComparison();
+  renderPage();
+  const version = comparisonVersion, message = byId("comparison-status");
+  const currency = account.selectedOptions[0].dataset.currency;
+  if (!currency || report.rows.some(row => row.problems.length)) {
+    message.textContent = "Resolve CSV errors and verify the account currency before comparing.";
+    return;
+  }
+  const tolerance = Number(byId("tolerance").value);
+  const params = new URLSearchParams({start:start.value, end:end.value, tolerance});
+  message.textContent = "Reading Firefly account history…";
+  try {
+    const entries = await api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/ledger?" + params);
+    if (version !== comparisonVersion) return;
+    const bank = report.rows.filter(row => !row.outside).map(row => ({
+      line:row.line, date:row.date, description:row.description, amount:displayMoney(row.amount), currency
+    }));
+    comparison = reconcile(bank,entries,start.value,end.value,tolerance);
+    const outcomes = [...comparison.results.values()];
+    const matched = outcomes.filter(text=>text.startsWith("Matched")).length;
+    const missing = outcomes.filter(text=>text.startsWith("Missing")).length;
+    message.textContent = matched + " matched · " + missing + " missing · " +
+      (outcomes.length - matched - missing) + " ambiguous · " + comparison.unmatched.length + " unmatched Firefly entries";
+    const details = byId("ledger-only"), list = details.querySelector("ul");
+    for (const entry of comparison.unmatched) {
+      const item = document.createElement("li");
+      item.textContent = [entry.date, entry.description, entry.currency + " " + entry.amount, "Firefly #" + entry.journal].join(" · ");
+      list.append(item);
+    }
+    details.hidden = !comparison.unmatched.length;
+    renderPage();
+  } catch (error) {
+    if (version === comparisonVersion) message.textContent = "Comparison unavailable. " + error.message;
+  }
+});
 
 try {
   if (!await api("/api/me/reconciliation")) throw new Error("Access denied.");

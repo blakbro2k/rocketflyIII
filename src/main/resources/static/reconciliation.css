@@ -99,3 +99,5 @@
   white-space: nowrap;
 }
 .review-labels mark { overflow-wrap: normal; }
+
+#error-key > .warning { background: #ffed99; color: #171717; }

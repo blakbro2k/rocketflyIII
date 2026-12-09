@@ -127,7 +127,8 @@ public class WebAccess implements WebMvcConfigurer, HandlerInterceptor {
         var vars = (Map<?, ?>) req.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
         if (vars != null
                 && (pattern.equals("/api/accounts/{id}/activity")
-                        || (pattern.equals("/api/accounts/{id}/reconciliation") && scope.canReconcile())
+                        || (scope.canReconcile() && (pattern.equals("/api/accounts/{id}/reconciliation")
+                                || pattern.equals("/api/accounts/{id}/reconciliation/ledger")))
                         || pattern.equals("/api/budgets/{id}/activity"))) {
             String kind = pattern.startsWith("/api/accounts/") ? "account" : "budget";
             if (scope.allows(kind, String.valueOf(vars.get("id")))) return true;
