@@ -110,6 +110,7 @@ byId("delimiter").addEventListener("change",readColumns);
 mapping.addEventListener("input", () => { result.hidden = true; report = null; });
 function renderPage() {
   const body = byId("rows");
+  const headings = body.closest("table").tHead.rows[0].cells;
   body.replaceChildren();
   for (const row of report.rows.slice(page*50,(page+1)*50)) {
     const tr = body.insertRow(), notes = [...row.problems];
@@ -123,6 +124,9 @@ function renderPage() {
       mark.textContent = notes.join(" · ");
       cell.append(mark);
     } else cell.textContent = "Ready";
+    Array.from(tr.cells).forEach((field, index) => {
+      field.dataset.label = headings[index].textContent;
+    });
   }
   const pages = Math.max(1,Math.ceil(report.rows.length/50));
   byId("page").textContent = "Page " + (page+1) + " of " + pages;
