@@ -169,7 +169,12 @@ function renderPage() {
         list.append(mark);
       }
       cell.append(list);
-    } else cell.textContent = "Ready";
+    } else {
+      const ready = document.createElement("strong");
+      ready.className = "review-ready";
+      ready.textContent = "Ready";
+      cell.append(ready);
+    }
     Array.from(tr.cells).forEach((field, index) => {
       field.dataset.label = headings[index].textContent;
     });

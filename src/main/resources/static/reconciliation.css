@@ -92,3 +92,10 @@
 }
 
 #columns small { display: block; margin-top: .25rem; color: #515575; }
+
+.review-ready {
+  color: #186339;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.review-labels mark { overflow-wrap: normal; }
