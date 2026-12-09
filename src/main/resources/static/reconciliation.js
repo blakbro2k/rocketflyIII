@@ -56,6 +56,8 @@ function clearComparison() {
   comparisonVersion++;
   comparison = null;
   byId("comparison-status").textContent = "";
+  byId("possible-matches").hidden = true;
+  byId("possible-matches").querySelector("ul").replaceChildren();
   byId("ledger-only").hidden = true;
   byId("ledger-only").querySelector("ul").replaceChildren();
 }
@@ -85,7 +87,14 @@ function resetCsv() {
   feedback.textContent = "";
   mappingError.textContent = "";
   mapping.reset();
+  syncDateFormat();
 }
+function syncDateFormat() {
+  const custom = byId("format").value === "custom";
+  byId("custom-format-row").hidden = !custom;
+  byId("custom-format").required = custom;
+}
+byId("format").addEventListener("change", syncDateFormat);
 function readColumns() {
   clearComparison();
   mappingError.textContent = "";
@@ -130,6 +139,7 @@ csv.addEventListener("change", async () => {
   report = null; source = ""; records = [];
   mappingError.textContent = "";
   mapping.reset();
+  syncDateFormat();
   result.hidden = mapping.hidden = true;
   feedback.textContent = "";
   if (!file) return;
@@ -164,12 +174,27 @@ function reviewLabels(row) {
   if (row.repeat) labels.push("Repeated occurrence");
   return labels;
 }
+function rowLink(row, index) {
+  const link = document.createElement("a");
+  link.href = "#source-" + row.line;
+  const targetPage = Math.floor(index / 50);
+  link.textContent = "Source line " + row.line + " (page " + (targetPage + 1) + ")";
+  link.onclick = event => {
+    event.preventDefault();
+    page = targetPage;
+    renderPage();
+    byId("source-" + row.line).focus();
+  };
+  return link;
+}
 function renderPage() {
   const body = byId("rows");
   const headings = body.closest("table").tHead.rows[0].cells;
   body.replaceChildren();
   for (const row of report.rows.slice(page*50,(page+1)*50)) {
     const tr = body.insertRow(), notes = reviewLabels(row);
+    tr.id = "source-" + row.line;
+    tr.tabIndex = -1;
     for (const value of [row.line,row.date,row.posted,row.description,row.amount == null ? "" : displayMoney(row.amount)])
       tr.insertCell().textContent = value ?? "";
     const cell = tr.insertCell();
@@ -226,7 +251,7 @@ function updatePreview() {
       if (role in map) throw Error("Choose only one column for " + labels[role] + ".");
       map[role] = index;
     });
-    report = preview(records,map,{start:start.value,end:end.value,format:byId("format").value,
+    report = preview(records,map,{start:start.value,end:end.value,format:byId("format").value === "custom" ? byId("custom-format").value : byId("format").value,
       number:choice.dataset.number,currency,reverse:byId("reverse").checked});
     const errors = report.rows.filter(r => r.problems.length).length;
     const outside = report.rows.filter(r => r.outside).length;
@@ -239,6 +264,19 @@ function updatePreview() {
       term.textContent = label;
       detail.textContent = " – " + reviewExplanations[label];
       if (label === "Repeated occurrence" || label === "Outside audit period") entry.className = "warning";
+      if (label === "Repeated occurrence") {
+        const locations = document.createElement("details"), title = document.createElement("summary");
+        const list = document.createElement("ul");
+        report.rows.forEach((row,index) => {
+          if (!row.repeat) return;
+          const li = document.createElement("li");
+          li.append(rowLink(row,index));
+          list.append(li);
+        });
+        title.textContent = "Show repeated rows (" + list.childElementCount + ")";
+        locations.append(title,list);
+        detail.append(locations);
+      }
       entry.append(term, detail);
       legend.append(entry);
     }
@@ -285,7 +323,20 @@ byId("compare").addEventListener("submit", async event => {
       item.textContent = [entry.date, entry.description, entry.currency + " " + entry.amount, "Firefly #" + entry.journal].join(" · ");
       list.append(item);
     }
+    details.querySelector("summary").textContent = "Firefly entries without a bank match (" + comparison.unmatched.length + ")";
     details.hidden = !comparison.unmatched.length;
+    details.open = comparison.unmatched.length > 0 && comparison.unmatched.length <= 20;
+    const possible = byId("possible-matches"), possibleList = possible.querySelector("ul");
+    report.rows.forEach((row,index) => {
+      const outcome = comparison.results.get(row.line);
+      if (!outcome?.startsWith("Ambiguous")) return;
+      const li = document.createElement("li");
+      li.append(rowLink(row,index), " · " + row.date + " · " + row.description + " · " + outcome);
+      possibleList.append(li);
+    });
+    possible.hidden = !possibleList.childElementCount;
+    possible.open = possibleList.childElementCount <= 10;
+    possible.querySelector("summary").textContent = "Possible matches to review (" + possibleList.childElementCount + ")";
     renderPage();
   } catch (error) {
     if (version === comparisonVersion) message.textContent = "Comparison unavailable. " + error.message;

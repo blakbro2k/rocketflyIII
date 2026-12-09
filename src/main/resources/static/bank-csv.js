@@ -30,16 +30,30 @@ export function parseCsv(text, delimiter = ",") {
   return records;
 }
 
-function date(value, format) {
-  let parts = format === "YMD" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
-    : /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value);
-  if (!parts) throw Error("Date does not match the selected format");
-  const [y,m,d] = format === "YMD" ? parts.slice(1) :
-    [parts[3], parts[format === "MDY" ? 1 : 2], parts[format === "MDY" ? 2 : 1]];
+function dateReader(format) {
+  const presets = {YMD:"YYYY-MM-DD", MDY:"M/D/YYYY", DMY:"D/M/YYYY"};
+  const pattern = presets[format] || String(format || "").trim().toUpperCase();
+  const tokens = pattern.match(/YYYY|MM?|DD?|[-/. ]/g) || [];
+  const fields = tokens.filter(t => /^[YMD]/.test(t));
+  if (tokens.join("") !== pattern || fields.length !== 3 ||
+      new Set(fields.map(t => t[0])).size !== 3 || pattern.length > 12 ||
+      (tokens.length === 3 && fields.some(t => t.length === 1))) {
+    throw Error("Use a numeric date pattern such as DD.MM.YYYY or YYYYMMDD.");
+  }
+  const expression = new RegExp("^" + tokens.map(t => {
+    if (t === "YYYY") return "([0-9]{4})";
+    if (/^[MD]/.test(t)) return t.length === 2 ? "([0-9]{2})" : "([0-9]{1,2})";
+    return t === "." ? "[.]" : t;
+  }).join("") + "$");
+  return value => {
+    const parts = expression.exec(value);
+    if (!parts) throw Error("Date does not match the selected format");
+    const [y,m,d] = ["Y","M","D"].map(initial => parts[1 + fields.findIndex(t=>t[0] === initial)]);
   const iso = [y,m.padStart(2,"0"),d.padStart(2,"0")].join("-");
   const parsed = new Date(iso + "T00:00:00Z");
   if (!Number.isFinite(+parsed) || parsed.toISOString().slice(0,10) !== iso) throw Error("Invalid calendar date");
   return iso;
+  };
 }
 
 const unit = 100000000n;
@@ -63,6 +77,7 @@ export function preview(records, map, audit) {
     throw Error("Map either Amount or both Debit and Credit.");
   const columns = Object.values(map).filter(v => v != null);
   if (new Set(columns).size !== columns.length) throw Error("Map each column only once.");
+  const readDate = dateReader(audit.format);
   const rows = [], seen = new Map();
   let incoming = 0n, outgoing = 0n, eligible = 0, inRange = 0;
   for (const record of records.slice(1)) {
@@ -73,7 +88,7 @@ export function preview(records, map, audit) {
     if (!row.description.trim()) row.problems.push("Missing description");
     for (const key of ["date","posted"]) {
       if (key === "posted" && !get(key)) continue;
-      try { row[key] = date(get(key), audit.format); }
+      try { row[key] = readDate(get(key)); }
       catch { row.problems.push(key === "date" ? "Invalid transaction date" : "Invalid posting date"); }
     }
     if (row.date) {

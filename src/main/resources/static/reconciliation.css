@@ -101,3 +101,7 @@
 .review-labels mark { overflow-wrap: normal; }
 
 #error-key > .warning { background: #ffed99; color: #171717; }
+
+.audit-page #status { font-weight: 700; }
+#custom-format-row[hidden] { display: none; }
+#rows tr:focus { outline: 2px solid #6141a3; outline-offset: -2px; }
