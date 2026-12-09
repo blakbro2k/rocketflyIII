@@ -60,7 +60,7 @@ const roleGroups = [
   ["Optional", ["posted", "currency", "account"]]
 ];
 const aliases = {
-  date:["date","transaction date"], posted:["posting date","post date"], description:["description","memo"],
+  date:["date","transaction date","effective date"], posted:["posting date","post date"], description:["description","memo"],
   amount:["amount","signed amount"], debit:["debit","withdrawal"], credit:["credit","deposit"],
   currency:["currency","currency code"], account:["account number","statement account number"]
 };
@@ -180,6 +180,7 @@ mapping.addEventListener("submit", event => {
   event.preventDefault();
   page = 0;
   updatePreview();
+  (result.hidden ? feedback : byId("preview-heading")).focus();
 });
 
 function updatePreview() {

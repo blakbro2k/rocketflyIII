@@ -57,9 +57,10 @@ export function displayMoney(value) {
 
 export function preview(records, map, audit) {
   const signed = map.amount != null;
-  if (map.date == null || map.description == null ||
-      (signed ? map.debit != null || map.credit != null : map.debit == null || map.credit == null))
-    throw Error("Map date, description, and either signed amount or both debit and credit.");
+  if (map.date == null) throw Error("Choose a column for Transaction date.");
+  if (map.description == null) throw Error("Choose a column for Description.");
+  if (signed ? map.debit != null || map.credit != null : map.debit == null || map.credit == null)
+    throw Error("Map either Amount or both Debit and Credit.");
   const columns = Object.values(map).filter(v => v != null);
   if (new Set(columns).size !== columns.length) throw Error("Map each column only once.");
   const rows = [], seen = new Map();

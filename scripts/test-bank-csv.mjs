@@ -26,7 +26,8 @@ test("header only is valid while malformed rows carry explicit errors", () => {
   assert.deepEqual(run("date,memo,amount").rows,[]);
   assert.match(run("date,memo,amount\n2/30/2025,x,1").rows[0].problems.join(),/date/i);
   assert.throws(()=>parseCsv('a,b\n"oops'),/Unclosed/);
-  assert.throws(()=>run("a,b,c",{...map,debit:1}),/Map date/);
+  assert.throws(()=>run("a,b,c",{posted:0,description:1,amount:2}),/Choose a column for Transaction date/);
+  assert.throws(()=>run("a,b,c",{...map,debit:1}),/Map either Amount/);
 });
 test("separate columns, statement account and posted currency", () => {
   const result = run("date,memo,debit,credit,number,currency\n1/2/2025,Other bank,1,0,1234,USD\n1/2/2025,x,2,3,1234,USD\n1/2/2025,y,0,9,2345,CAD",
