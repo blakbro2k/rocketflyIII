@@ -72,8 +72,8 @@
 }
 
 #error-key:empty { display: none; }
-#error-key dt { font-weight: 650; }
-#error-key dd { margin: .15rem 0 .75rem; }
+#error-key dt { display: inline; font-weight: 700; }
+#error-key dd { display: inline; margin: 0; }
 #preview td:is(:nth-child(2), :nth-child(3), :nth-child(5)) { white-space: nowrap; }
 
 .review-labels {
@@ -82,16 +82,13 @@
   align-items: start;
   gap: .3rem;
 }
-.error-pill {
-  display: inline-block;
-  max-width: 100%;
-  padding: .25em .75em;
-  border-radius: 1.1em;
-  background-color: #a51d31;
-  color: #fff;
-  font-weight: 650;
-  line-height: 1.35;
-  text-align: start;
+#error-key > div {
+  margin-block: .4rem;
+  padding: .55rem .8rem;
+  border-radius: .4rem;
+  background: #a51d31;
+  color: white;
+  line-height: 1.45;
 }
 
 #columns small { display: block; margin-top: .25rem; color: #515575; }

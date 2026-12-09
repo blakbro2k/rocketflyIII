@@ -135,14 +135,23 @@ mapping.addEventListener("input", event => {
   result.hidden = true;
   report = null;
 });
+const reviewExplanations = {
+  ...errorExplanations,
+  "Outside audit period": "The transaction date falls outside the selected range. This row is excluded from the totals.",
+  "Repeated occurrence": "Multiple rows share the same transaction details. Each occurrence is included in the totals."
+};
+function reviewLabels(row) {
+  const labels = [...row.problems];
+  if (row.outside) labels.push("Outside audit period");
+  if (row.repeat) labels.push("Repeated occurrence");
+  return labels;
+}
 function renderPage() {
   const body = byId("rows");
   const headings = body.closest("table").tHead.rows[0].cells;
   body.replaceChildren();
   for (const row of report.rows.slice(page*50,(page+1)*50)) {
-    const tr = body.insertRow(), notes = [...row.problems];
-    if (row.outside) notes.push("Outside audit period");
-    if (row.repeat) notes.push("Repeated occurrence");
+    const tr = body.insertRow(), notes = reviewLabels(row);
     for (const value of [row.line,row.date,row.posted,row.description,row.amount == null ? "" : displayMoney(row.amount)])
       tr.insertCell().textContent = value ?? "";
     const cell = tr.insertCell();
@@ -151,7 +160,6 @@ function renderPage() {
       list.className = "review-labels";
       for (const note of notes) {
         const mark = document.createElement("mark");
-        if (row.problems.includes(note)) mark.className = "error-pill";
         mark.textContent = note;
         list.append(mark);
       }
@@ -192,12 +200,13 @@ function updatePreview() {
     feedback.textContent = errors + " rows with errors · " + outside + " outside the audit period";
     const legend = byId("error-key");
     legend.replaceChildren();
-    for (const label of new Set(report.rows.flatMap(row => row.problems))) {
+    for (const label of new Set(report.rows.flatMap(reviewLabels))) {
       const term = document.createElement("dt"), detail = document.createElement("dd");
-      term.className = "error-pill";
+      const entry = document.createElement("div");
       term.textContent = label;
-      detail.textContent = errorExplanations[label];
-      legend.append(term, detail);
+      detail.textContent = " – " + reviewExplanations[label];
+      entry.append(term, detail);
+      legend.append(entry);
     }
     byId("totals").hidden = report.rows.length > 0 && report.rows.every(row => !row.date);
     byId("totals").textContent = [choice.text,csv.files[0].name,report.inRange + " rows in range",
