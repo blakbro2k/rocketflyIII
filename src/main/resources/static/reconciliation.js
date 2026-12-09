@@ -51,7 +51,7 @@ const mapping = byId("mapping"), result = byId("preview"), feedback = byId("csv-
 let source = "", records = [], report, page = 0, readVersion = 0;
 const labels = {
   date:"Transaction date", posted:"Posting date (optional)", description:"Description",
-  amount:"Signed posted amount", debit:"Debit / money out", credit:"Credit / money in",
+  amount:"Amount", debit:"Debit / money out", credit:"Credit / money in",
   currency:"Posted currency (optional)", account:"Statement account number (optional)"
 };
 const roleGroups = [
