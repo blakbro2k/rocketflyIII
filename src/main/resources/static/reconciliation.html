@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Account Reconciliation · Rocketfly III</title>
   <link rel="stylesheet" href="accounts.css">
+  <link rel="stylesheet" href="reconciliation.css">
   <script type="module" src="reconciliation.js"></script>
 </head>
 <body>
@@ -13,21 +14,48 @@
     <div class="heading"><h2 id="settings-title">Settings</h2><button type="button" aria-label="Close settings">Close</button></div>
     <label class="month-picker">Reporting month <input type="month" id="budget-month" required></label>
   </dialog>
-  <main class="panel">
+  <main class="audit-page">
     <a class="overview-button" href="/">← Overview</a>
     <h1>Account Reconciliation</h1>
-    <p>Choose the account and statement dates to audit. Both dates are included.</p>
-    <form id="audit" class="transfer-search">
+    <section class="audit-group">
+      <h2>Account and audit period</h2>
+      <p>Choose the dates to check. Both dates are included.</p>
+    <form id="audit">
       <label>Firefly account <select id="account" required></select></label>
       <label>Start date <input type="date" id="start" required></label>
       <label>End date <input type="date" id="end" required></label>
       <button id="continue" disabled>Continue to bank CSV</button>
     </form>
     <p role="status" id="status"></p>
+    </section>
     <section id="upload" hidden aria-labelledby="upload-heading">
+      <div class="audit-group">
       <h2 id="upload-heading" tabindex="-1">Bank CSV</h2>
       <label>Select the statement export <input type="file" id="csv" accept=".csv,text/csv"></label>
-      <p>Column mapping and transaction preview will be available in a later update.</p>
+      </div>
+      <form id="mapping" hidden>
+        <section class="audit-group">
+        <h3>CSV file settings</h3>
+        <label>Delimiter <select id="delimiter"><option value=",">Comma (,)</option><option value=";">Semicolon (;)</option><option value="tab">Tab (invisible)</option></select></label>
+        <label>Source date format <select id="format" required><option value="">Choose format</option><option value="YMD">YYYY-MM-DD</option><option value="MDY">M/D/YYYY</option><option value="DMY">D/M/YYYY</option></select></label>
+        </section>
+        <section class="audit-group">
+        <h3>Map statement columns</h3>
+        <p id="mapping-error" role="alert" tabindex="-1"></p>
+        <p>Assign transaction date, description, and either a signed amount or separate debit and credit columns. You can ignore unused columns.</p>
+        <div id="columns"></div>
+        <label class="check-row"><input type="checkbox" id="reverse"> Signed amounts use positive values for money out</label>
+        <button>Preview transactions</button>
+        </section>
+      </form>
+      <p role="status" id="csv-status" tabindex="-1"></p>
+      <section id="preview" class="audit-group" hidden aria-labelledby="preview-heading">
+        <h2 id="preview-heading" tabindex="-1">Transaction preview</h2>
+        <dl id="error-key"></dl>
+        <p id="totals"></p>
+        <table><thead><tr><th>Source line</th><th>Date</th><th>Posting date</th><th>Description</th><th>Signed amount</th><th>Review</th></tr></thead><tbody id="rows"></tbody></table>
+        <div class="pager"><button type="button" id="previous">Previous</button> <span id="page"></span> <button type="button" id="following">Next</button></div>
+      </section>
     </section>
   </main>
 </body>
