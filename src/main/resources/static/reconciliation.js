@@ -48,6 +48,7 @@ form.addEventListener("submit", async event => {
 
 const byId = id => document.getElementById(id);
 const mapping = byId("mapping"), result = byId("preview"), feedback = byId("csv-status");
+const mappingError = byId("mapping-error");
 let source = "", records = [], report, page = 0, readVersion = 0;
 const labels = {
   date:"Transaction date", posted:"Posting date (optional)", description:"Description",
@@ -72,9 +73,11 @@ function resetCsv() {
   report = null;
   result.hidden = mapping.hidden = true;
   feedback.textContent = "";
+  mappingError.textContent = "";
   mapping.reset();
 }
 function readColumns() {
+  mappingError.textContent = "";
   records = [];
   byId("columns").replaceChildren();
   result.hidden = true;
@@ -113,6 +116,7 @@ function readColumns() {
 csv.addEventListener("change", async () => {
   const version = ++readVersion, file = csv.files[0];
   report = null; source = ""; records = [];
+  mappingError.textContent = "";
   mapping.reset();
   result.hidden = mapping.hidden = true;
   feedback.textContent = "";
@@ -128,6 +132,7 @@ csv.addEventListener("change", async () => {
 });
 byId("delimiter").addEventListener("change",readColumns);
 mapping.addEventListener("input", event => {
+  mappingError.textContent = "";
   if (event.target === byId("reverse")) {
     if (report) updatePreview();
     return;
@@ -180,10 +185,12 @@ mapping.addEventListener("submit", event => {
   event.preventDefault();
   page = 0;
   updatePreview();
-  (result.hidden ? feedback : byId("preview-heading")).focus();
+  const target = result.hidden ? (mappingError.textContent ? mappingError : feedback) : byId("preview-heading");
+  target.focus();
 });
 
 function updatePreview() {
+  mappingError.textContent = "";
   if (!records.length) return;
   const map = {};
   const choice = account.selectedOptions[0], currency = choice.dataset.currency;
@@ -214,7 +221,7 @@ function updatePreview() {
       report.eligible + " rows included in totals","Money in " + currency + " " + displayMoney(report.incoming),
       "Money out " + currency + " " + displayMoney(report.outgoing)].join(" · ");
     renderPage(); result.hidden = false;
-  } catch (error) { report = null; result.hidden = true; feedback.textContent = error.message; }
+  } catch (error) { report = null; result.hidden = true; feedback.textContent = ""; mappingError.textContent = error.message; }
 }
 
 try {

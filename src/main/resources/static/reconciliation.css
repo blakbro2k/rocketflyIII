@@ -82,7 +82,7 @@
   align-items: start;
   gap: .3rem;
 }
-#error-key > div {
+#error-key > div, #mapping-error:not(:empty) {
   margin-block: .4rem;
   padding: .55rem .8rem;
   border-radius: .4rem;
