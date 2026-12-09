@@ -127,9 +127,15 @@ function renderPage() {
       tr.insertCell().textContent = value ?? "";
     const cell = tr.insertCell();
     if (notes.length) {
-      const mark = document.createElement("mark");
-      mark.textContent = notes.join(" · ");
-      cell.append(mark);
+      const list = document.createElement("div");
+      list.className = "review-labels";
+      for (const note of notes) {
+        const mark = document.createElement("mark");
+        if (row.problems.includes(note)) mark.className = "error-pill";
+        mark.textContent = note;
+        list.append(mark);
+      }
+      cell.append(list);
     } else cell.textContent = "Ready";
     Array.from(tr.cells).forEach((field, index) => {
       field.dataset.label = headings[index].textContent;
@@ -166,6 +172,7 @@ function updatePreview() {
     legend.replaceChildren();
     for (const label of new Set(report.rows.flatMap(row => row.problems))) {
       const term = document.createElement("dt"), detail = document.createElement("dd");
+      term.className = "error-pill";
       term.textContent = label;
       detail.textContent = errorExplanations[label];
       legend.append(term, detail);
