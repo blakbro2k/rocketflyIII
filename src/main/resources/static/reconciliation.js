@@ -54,6 +54,11 @@ const labels = {
   amount:"Signed posted amount", debit:"Debit / money out", credit:"Credit / money in",
   currency:"Posted currency (optional)", account:"Statement account number (optional)"
 };
+const roleGroups = [
+  ["Required", ["date", "description"]],
+  ["Required amount — signed or debit and credit", ["amount", "debit", "credit"]],
+  ["Optional", ["posted", "currency", "account"]]
+];
 const aliases = {
   date:["date","transaction date"], posted:["posting date","post date"], description:["description","memo"],
   amount:["amount","signed amount"], debit:["debit","withdrawal"], credit:["credit","deposit"],
@@ -87,8 +92,13 @@ function readColumns() {
         example.textContent = "Example: " + sample.fields[index].slice(0, 100);
         column.append(example);
       }
-      select.add(new Option("Ignore this column", ""));
-      for (const [key, title] of Object.entries(labels)) select.add(new Option(title, key));
+      for (const [title, roles] of roleGroups) {
+        const group = document.createElement("optgroup");
+        group.label = title;
+        for (const role of roles) group.append(new Option(labels[role], role));
+        select.append(group);
+      }
+      select.add(new Option("Ignore this column", "", true, true));
       const guess = Object.keys(aliases).find(key => aliases[key].includes(header.trim().toLowerCase()));
       if (guess && !assigned.has(guess)) {
         select.value = guess;
