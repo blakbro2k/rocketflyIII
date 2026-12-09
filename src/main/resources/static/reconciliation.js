@@ -107,7 +107,14 @@ csv.addEventListener("change", async () => {
   } catch (error) { if (version === readVersion) feedback.textContent = error.message; }
 });
 byId("delimiter").addEventListener("change",readColumns);
-mapping.addEventListener("input", () => { result.hidden = true; report = null; });
+mapping.addEventListener("input", event => {
+  if (event.target === byId("reverse")) {
+    if (report) updatePreview();
+    return;
+  }
+  result.hidden = true;
+  report = null;
+});
 function renderPage() {
   const body = byId("rows");
   const headings = body.closest("table").tHead.rows[0].cells;
@@ -137,6 +144,11 @@ byId("previous").onclick = () => { page--; renderPage(); };
 byId("following").onclick = () => { page++; renderPage(); };
 mapping.addEventListener("submit", event => {
   event.preventDefault();
+  page = 0;
+  updatePreview();
+});
+
+function updatePreview() {
   if (!records.length) return;
   const map = {};
   for (const key of Object.keys(labels)) {
@@ -153,9 +165,9 @@ mapping.addEventListener("submit", event => {
     byId("totals").textContent = [choice.text,csv.files[0].name,report.inRange + " rows in range",
       report.eligible + " rows included in totals","Money in " + currency + " " + displayMoney(report.incoming),
       "Money out " + currency + " " + displayMoney(report.outgoing)].join(" · ");
-    page = 0; renderPage(); result.hidden = false;
-  } catch (error) { result.hidden = true; feedback.textContent = error.message; }
-});
+    renderPage(); result.hidden = false;
+  } catch (error) { report = null; result.hidden = true; feedback.textContent = error.message; }
+}
 
 try {
   if (!await api("/api/me/reconciliation")) throw new Error("Access denied.");
