@@ -70,3 +70,8 @@
   }
   #preview td::before { content: attr(data-label); color: #515575; font-weight: 600; }
 }
+
+#error-key:empty { display: none; }
+#error-key dt { font-weight: 650; }
+#error-key dd { margin: .15rem 0 .75rem; }
+#preview td:is(:nth-child(2), :nth-child(3), :nth-child(5)) { white-space: nowrap; }

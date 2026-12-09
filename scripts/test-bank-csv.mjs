@@ -12,7 +12,7 @@ test("source lines survive quoted CRLF, escaped quotes and filtering", () => {
   assert.equal(result.rows[0].description,'Groceries, "holiday"\ncredit');
   assert.equal(result.rows[0].outside,true);
   assert.equal(result.rows[1].line,4);
-  assert.match(result.rows[1].problems.join(),/Amount/);
+  assert.deepEqual(result.rows[1].problems,["Invalid amount"]);
   assert.equal(result.eligible,0);
 });
 test("both boundary dates count and repeated occurrences retain exact amounts", () => {

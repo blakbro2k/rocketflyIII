@@ -1,4 +1,4 @@
-import { parseCsv, preview, displayMoney } from "./bank-csv.js";
+import { parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
 import { api } from "./access-ui.js";
 import { monthPicker } from "./settings.js";
 
@@ -162,6 +162,15 @@ function updatePreview() {
     const errors = report.rows.filter(r => r.problems.length).length;
     const outside = report.rows.filter(r => r.outside).length;
     feedback.textContent = errors + " rows with errors · " + outside + " outside the audit period";
+    const legend = byId("error-key");
+    legend.replaceChildren();
+    for (const label of new Set(report.rows.flatMap(row => row.problems))) {
+      const term = document.createElement("dt"), detail = document.createElement("dd");
+      term.textContent = label;
+      detail.textContent = errorExplanations[label];
+      legend.append(term, detail);
+    }
+    byId("totals").hidden = report.rows.length > 0 && report.rows.every(row => !row.date);
     byId("totals").textContent = [choice.text,csv.files[0].name,report.inRange + " rows in range",
       report.eligible + " rows included in totals","Money in " + currency + " " + displayMoney(report.incoming),
       "Money out " + currency + " " + displayMoney(report.outgoing)].join(" · ");

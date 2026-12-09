@@ -68,12 +68,12 @@ export function preview(records, map, audit) {
     const get = key => (record.fields[map[key]] || "").trim();
     const row = {line:record.line, description:record.fields[map.description] || "", problems:[], outside:false};
     rows.push(row);
-    if (record.fields.length !== records[0].fields.length) row.problems.push("Column count differs from header");
-    if (!row.description.trim()) row.problems.push("Description is empty");
+    if (record.fields.length !== records[0].fields.length) row.problems.push("Column mismatch");
+    if (!row.description.trim()) row.problems.push("Missing description");
     for (const key of ["date","posted"]) {
       if (key === "posted" && !get(key)) continue;
       try { row[key] = date(get(key), audit.format); }
-      catch (e) { row.problems.push((key === "date" ? "Transaction date" : "Posting date") + ": " + e.message); }
+      catch { row.problems.push(key === "date" ? "Invalid transaction date" : "Invalid posting date"); }
     }
     if (row.date) {
       row.outside = row.date < audit.start || row.date > audit.end;
@@ -84,17 +84,17 @@ export function preview(records, map, audit) {
       else {
         const debit = get("debit"), credit = get("credit");
         const out = debit ? amount(debit) : 0n, inc = credit ? amount(credit) : 0n;
-        if ((!debit && !credit) || (inc && out) || inc < 0n || out < 0n) throw Error("Check debit and credit values");
+        if ((!debit && !credit) || (inc && out) || inc < 0n || out < 0n) throw Error("Invalid debit and credit");
         row.amount = inc - out;
       }
-    } catch (e) { row.problems.push("Amount: " + e.message); }
+    } catch (e) { row.problems.push(e.message === "Invalid debit and credit" ? e.message : "Invalid amount"); }
     const currency = get("currency").toUpperCase();
-    if (currency && audit.currency && currency !== audit.currency) row.problems.push("Posted currency differs from account");
-    if (currency && !audit.currency) row.problems.push("Account currency unavailable for comparison");
+    if (currency && audit.currency && currency !== audit.currency) row.problems.push("Currency mismatch");
+    if (currency && !audit.currency) row.problems.push("Unknown account currency");
     const number = get("account").replace(/[ -]/g,"");
     const expected = (audit.number || "").replace(/[ -]/g,"");
     if (/^\d+$/.test(number) && /^\d+$/.test(expected) && number.length === expected.length && number !== expected)
-      row.problems.push("Statement account number differs");
+      row.problems.push("Account mismatch");
     if (row.problems.length || row.outside) continue;
     eligible++;
     if (row.amount > 0n) incoming += row.amount; else outgoing -= row.amount;
@@ -104,3 +104,15 @@ export function preview(records, map, audit) {
   }
   return {rows, incoming, outgoing, eligible, inRange};
 }
+
+export const errorExplanations = {
+  "Column mismatch": "The number of fields differs from the CSV header.",
+  "Missing description": "The mapped description field is empty.",
+  "Currency mismatch": "The posted currency differs from the selected account’s currency.",
+  "Unknown account currency": "The selected account has no currency available for comparison.",
+  "Account mismatch": "The statement account number differs from the selected account number.",
+  "Invalid transaction date": "The transaction date must match the selected format and be a valid calendar date.",
+  "Invalid posting date": "The posting date must match the selected format and be a valid calendar date.",
+  "Invalid amount": "The amount must be numeric. Use a decimal point for fractional amounts.",
+  "Invalid debit and credit": "Provide a debit or a credit. Use nonnegative values and leave the other field blank or zero."
+};
