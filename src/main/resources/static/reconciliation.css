@@ -93,3 +93,5 @@
   line-height: 1.35;
   text-align: start;
 }
+
+#columns small { display: block; margin-top: .25rem; color: #515575; }

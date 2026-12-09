@@ -77,16 +77,26 @@ function readColumns() {
     const delimiter = byId("delimiter").value;
     records = parseCsv(source, delimiter === "tab" ? "\t" : delimiter);
     const headers = records[0].fields;
-    for (const [key,title] of Object.entries(labels)) {
+    const assigned = new Set();
+    headers.forEach((header, index) => {
       const label = document.createElement("label"), select = document.createElement("select");
-      select.name = key;
-      select.add(new Option("Choose column", ""));
-      headers.forEach((header,i) => select.add(new Option((i+1) + ". " + header, String(i))));
-      const guess = headers.findIndex(h => aliases[key].includes(h.trim().toLowerCase()));
-      if (guess >= 0) select.value = String(guess);
-      label.append(title + " ",select);
+      const column = document.createElement("span"), example = document.createElement("small");
+      column.textContent = (index + 1) + ". " + (header.trim() || "Unnamed column");
+      const sample = records.find((record, i) => i > 0 && record.fields[index]?.trim());
+      if (sample) {
+        example.textContent = "Example: " + sample.fields[index].slice(0, 100);
+        column.append(example);
+      }
+      select.add(new Option("Ignore this column", ""));
+      for (const [key, title] of Object.entries(labels)) select.add(new Option(title, key));
+      const guess = Object.keys(aliases).find(key => aliases[key].includes(header.trim().toLowerCase()));
+      if (guess && !assigned.has(guess)) {
+        select.value = guess;
+        assigned.add(guess);
+      }
+      label.append(column, select);
       byId("columns").append(label);
-    }
+    });
     feedback.textContent = "";
   } catch (error) { feedback.textContent = error.message; }
 }
@@ -157,12 +167,14 @@ mapping.addEventListener("submit", event => {
 function updatePreview() {
   if (!records.length) return;
   const map = {};
-  for (const key of Object.keys(labels)) {
-    const value = mapping.elements.namedItem(key).value;
-    map[key] = value === "" ? null : Number(value);
-  }
   const choice = account.selectedOptions[0], currency = choice.dataset.currency;
   try {
+    byId("columns").querySelectorAll("select").forEach((select, index) => {
+      const role = select.value;
+      if (!role) return;
+      if (role in map) throw Error("Choose only one column for " + labels[role] + ".");
+      map[role] = index;
+    });
     report = preview(records,map,{start:start.value,end:end.value,format:byId("format").value,
       number:choice.dataset.number,currency,reverse:byId("reverse").checked});
     const errors = report.rows.filter(r => r.problems.length).length;
