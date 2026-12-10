@@ -59,15 +59,15 @@ export function reconcile(bank, ledger, start, end, tolerance) {
     const entries = only && only.demand === 1 && only.groups.length === 1 && only.groups[0];
     if (entries && identity({...rows[0],date:entries[0].date}) === identity(entries[0])) {
       pair(rows,entries);
-      for (const row of rows) results.set(row.line,"Missing from Firefly");
+      for (const row of rows) results.set(row.line,"No Firefly match found");
     } else if (candidates.length) {
       const count = candidates.reduce((total,item) => total + item.count,0);
       const examples = candidates.flatMap(item => item.examples).slice(0,5);
-      const summary = "Ambiguous · " + count + " candidate(s): #" + examples.join(", #") + (count > 5 ? "…" : "");
+      const summary = "Possible match · Firefly #" + examples.join(", #") + (count > 5 ? "…" : "");
       for (const item of candidates) pending.add(item);
       for (const row of rows) results.set(row.line,summary);
     } else {
-      for (const row of rows) results.set(row.line,"Missing from Firefly");
+      for (const row of rows) results.set(row.line,"No Firefly match found");
     }
   }
   const unmatched = ledger.filter(e=>e.date >= start && e.date <= end && !used.has(e.journal) && !pending.has(buckets.get(bucket(e,dayNumber(e.date)))));

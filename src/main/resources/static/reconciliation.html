@@ -62,8 +62,8 @@
           <button>Compare with Firefly</button>
         </form>
         <p role="status" id="comparison-status"></p>
-        <details id="possible-matches" hidden><summary></summary><p>The amount and currency agree within the date tolerance, but the description or competing rows prevent a confirmed match.</p><ul></ul></details>
-        <details id="ledger-only" hidden><summary>Unmatched Firefly entries</summary><p>These entries fall inside the audit period and have no confirmed or possible bank match.</p><ul></ul></details>
+        <details id="possible-matches" hidden><summary></summary><p>These bank rows may already be in Firefly. Compare each row with the listed Firefly entry to see whether they are the same transaction.</p><ul></ul></details>
+        <details id="ledger-only" hidden><summary>In Firefly only</summary><p>These transactions appear in the selected Firefly account. We found no matching row in this CSV. Check whether they appear on your bank statement.</p><ul></ul></details>
         <table><thead><tr><th>Source line</th><th>Date</th><th>Posting date</th><th>Description</th><th>Signed amount</th><th>Review</th></tr></thead><tbody id="rows"></tbody></table>
         <div class="pager"><button type="button" id="previous">Previous</button> <span id="page"></span> <button type="button" id="following">Next</button></div>
       </section>

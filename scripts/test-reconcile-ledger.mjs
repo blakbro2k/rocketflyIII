@@ -8,21 +8,21 @@ const row = line => ({...base,line});
 const entry = journal => ({...base,journal,amount:"-50.0000"});
 for (const n of [0,1,2]) test("Two bank occurrences against " + n + " ledger entries", () => {
   const {results,unmatched} = reconcile([row(2),row(3)],Array.from({length:n},(_,i)=>entry(String(i+1))),day,day,2);
-  assert.equal([...results.values()].filter(x=>x.startsWith("Missing")).length,2-n);
+  assert.equal([...results.values()].filter(x=>x.startsWith("No Firefly match")).length,2-n);
   assert.equal(new Set([...results.values()].filter(x=>x.startsWith("Matched"))).size,n);
   assert.equal(unmatched.length,0);
 });
 test("Tolerance crosses month boundary and empty CSV audits the full period", () => {
   const outside = {...entry("1"),date:"2025-02-01"};
   assert.match(reconcile([row(2)],[outside],day,day,1).results.get(2),/Matched/);
-  assert.match(reconcile([row(2)],[outside],day,day,0).results.get(2),/Missing/);
+  assert.match(reconcile([row(2)],[outside],day,day,0).results.get(2),/No Firefly match/);
   assert.deepEqual(reconcile([], [outside,entry("2")],day,day,2).unmatched,[entry("2")]);
 });
 test("Competing matches stay ambiguous; wrong direction and currency remain unmatched", () => {
   const other = {...row(3),description:"Other"};
   const candidates = [{...entry("1"),date:"2025-01-30"}, {...entry("2"),currency:"EUR"}, {...entry("3"),amount:"50"}];
   const result = reconcile([row(2),other],candidates,day,day,2);
-  assert.match(result.results.get(2),/Ambiguous/);
-  assert.match(result.results.get(3),/Ambiguous/);
+  assert.match(result.results.get(2),/Possible match/);
+  assert.match(result.results.get(3),/Possible match/);
   assert.deepEqual(result.unmatched.map(e=>e.journal),["2","3"]);
 });

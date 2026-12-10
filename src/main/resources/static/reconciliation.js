@@ -327,22 +327,25 @@ byId("compare").addEventListener("submit", async event => {
     comparison = reconcile(bank,entries,start.value,end.value,tolerance);
     const outcomes = [...comparison.results.values()];
     const matched = outcomes.filter(text=>text.startsWith("Matched")).length;
-    const missing = outcomes.filter(text=>text.startsWith("Missing")).length;
-    message.textContent = matched + " matched · " + missing + " missing · " +
-      (outcomes.length - matched - missing) + " ambiguous · " + comparison.unmatched.length + " unmatched Firefly entries";
+    const missing = outcomes.filter(text=>text.startsWith("No Firefly match")).length;
+    const possibleCount = outcomes.length - matched - missing;
+    message.textContent = matched + " of " + outcomes.length + " bank rows matched. " +
+      "No Firefly match found for " + missing + ". Possible matches to review: " + possibleCount +
+      ". In Firefly only: " + comparison.unmatched.length + ".";
+    if (outcomes.length && !matched) message.textContent += " Check that the selected account and CSV belong together.";
     const details = byId("ledger-only"), list = details.querySelector("ul");
     for (const entry of comparison.unmatched) {
       const item = document.createElement("li");
       item.textContent = [entry.date, entry.description, entry.currency + " " + entry.amount, "Firefly #" + entry.journal].join(" · ");
       list.append(item);
     }
-    details.querySelector("summary").textContent = "Firefly entries without a bank match (" + comparison.unmatched.length + ")";
+    details.querySelector("summary").textContent = "In Firefly only (" + comparison.unmatched.length + ")";
     details.hidden = !comparison.unmatched.length;
-    details.open = comparison.unmatched.length > 0 && comparison.unmatched.length <= 20;
+    details.open = false;
     const possible = byId("possible-matches"), possibleList = possible.querySelector("ul");
     report.rows.forEach((row,index) => {
       const outcome = comparison.results.get(row.line);
-      if (!outcome?.startsWith("Ambiguous")) return;
+      if (!outcome?.startsWith("Possible match")) return;
       const li = document.createElement("li");
       li.append(rowLink(row,index), " · " + row.date + " · " + row.description + " · " + outcome);
       possibleList.append(li);
