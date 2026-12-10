@@ -99,3 +99,16 @@
   white-space: nowrap;
 }
 .review-labels mark { overflow-wrap: normal; }
+
+#error-key > .warning { background: #ffed99; color: #171717; }
+
+.audit-page #status { font-weight: 700; }
+#custom-format-row[hidden] { display: none; }
+#rows tr:focus { outline: 2px solid #6141a3; outline-offset: -2px; }
+
+#audit-context, #repeat-lines a { font-weight: 700; }
+#repeat-lines li { margin-bottom: .65rem; }
+#compare { margin-top: 1.25rem; }
+#compare label { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-bottom: .25rem; }
+#compare #tolerance { width: 5rem; }
+#tolerance-help { display: block; margin-bottom: .75rem; }

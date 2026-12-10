@@ -1,0 +1,75 @@
+// Match exact identities first. Reserve competing candidates for manual review.
+function decimal(text) {
+  return text.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "").replace(/^-0$/, "0");
+}
+function identity(row) {
+  return JSON.stringify([row.currency, decimal(row.amount), row.date, row.description.trim().replace(/\s+/g, " ").toLowerCase()]);
+}
+function groups(rows) {
+  const grouped = new Map();
+  for (const row of rows) {
+    const key = identity(row);
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(row);
+  }
+  return grouped;
+}
+const dayNumber = date => Date.parse(date + "T00:00:00Z") / 86400000;
+export function reconcile(bank, ledger, start, end, tolerance) {
+  const bankGroups = groups(bank), ledgerGroups = groups(ledger);
+  const results = new Map(), used = new Set(), pending = new Set();
+  function pair(bankRows, entries) {
+    const count = Math.min(bankRows.length, entries.length);
+    for (let i = 0; i < count; i++) {
+      results.set(bankRows[i].line, "Matched · Firefly #" + entries[i].journal);
+      used.add(entries[i].journal);
+    }
+    bankRows.splice(0,count);
+    entries.splice(0,count);
+  }
+  for (const [key, rows] of bankGroups) {
+    if (ledgerGroups.has(key)) pair(rows, ledgerGroups.get(key));
+  }
+  const buckets = new Map();
+  const bucket = (row, day) => JSON.stringify([row.currency, decimal(row.amount), day]);
+  for (const entries of ledgerGroups.values()) {
+    if (!entries.length) continue;
+    const key = bucket(entries[0],dayNumber(entries[0].date));
+    if (!buckets.has(key)) buckets.set(key,{groups:[], count:0, examples:[], demand:0});
+    const bucketEntry = buckets.get(key);
+    bucketEntry.groups.push(entries);
+    bucketEntry.count += entries.length;
+    bucketEntry.examples.push(...entries.slice(0,5 - bucketEntry.examples.length).map(e => e.journal));
+  }
+  const matches = new Map();
+  for (const rows of bankGroups.values()) {
+    if (!rows.length) continue;
+    const row = rows[0], candidates = [];
+    for (let offset = -tolerance; offset <= tolerance; offset++) {
+      const item = buckets.get(bucket(row,dayNumber(row.date) + offset));
+      if (item) {
+        candidates.push(item);
+        item.demand++;
+      }
+    }
+    matches.set(rows,candidates);
+  }
+  for (const [rows,candidates] of matches) {
+    const only = candidates.length === 1 && candidates[0];
+    const entries = only && only.demand === 1 && only.groups.length === 1 && only.groups[0];
+    if (entries && identity({...rows[0],date:entries[0].date}) === identity(entries[0])) {
+      pair(rows,entries);
+      for (const row of rows) results.set(row.line,"No Firefly match found");
+    } else if (candidates.length) {
+      const count = candidates.reduce((total,item) => total + item.count,0);
+      const examples = candidates.flatMap(item => item.examples).slice(0,5);
+      const summary = "Possible match · Firefly #" + examples.join(", #") + (count > 5 ? "…" : "");
+      for (const item of candidates) pending.add(item);
+      for (const row of rows) results.set(row.line,summary);
+    } else {
+      for (const row of rows) results.set(row.line,"No Firefly match found");
+    }
+  }
+  const unmatched = ledger.filter(e=>e.date >= start && e.date <= end && !used.has(e.journal) && !pending.has(buckets.get(bucket(e,dayNumber(e.date)))));
+  return {results,unmatched};
+}

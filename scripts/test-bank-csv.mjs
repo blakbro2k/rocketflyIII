@@ -37,3 +37,10 @@ test("separate columns, statement account and posted currency", () => {
   assert.match(result.rows[1].problems.join(),/debit and credit/);
   assert.equal(result.rows[2].problems.length,2);
 });
+test("custom numeric date formats preserve order and reject invalid dates", () => {
+  for (const [format,raw] of [["DD.MM.YYYY","31.01.2025"],["YYYYMMDD","20250131"],["YYYY/M/D","2025/1/31"]]) {
+    assert.equal(run("a,b,c\n"+raw+",x,2",map,{...audit,format}).rows[0].date,"2025-01-31");
+  }
+  assert.throws(()=>run("a,b,c",map,{...audit,format:"DD/DD/YYYY"}),/pattern/);
+  assert.equal(run("a,b,c\n31.02.2025,x,2",map,{...audit,format:"DD.MM.YYYY"}).rows[0].problems.length,1);
+});

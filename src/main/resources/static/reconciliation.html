@@ -37,7 +37,8 @@
         <section class="audit-group">
         <h3>CSV file settings</h3>
         <label>Delimiter <select id="delimiter"><option value=",">Comma (,)</option><option value=";">Semicolon (;)</option><option value="tab">Tab (invisible)</option></select></label>
-        <label>Source date format <select id="format" required><option value="">Choose format</option><option value="YMD">YYYY-MM-DD</option><option value="MDY">M/D/YYYY</option><option value="DMY">D/M/YYYY</option></select></label>
+        <label>Source date format <select id="format" required><option value="">Choose format</option><option value="YMD">YYYY-MM-DD</option><option value="MDY">M/D/YYYY</option><option value="DMY">D/M/YYYY</option><option value="custom">Custom numeric format</option></select></label>
+        <label id="custom-format-row" hidden>Numeric pattern (e.g. DD.MM.YYYY)<input id="custom-format" maxlength="12"></label>
         </section>
         <section class="audit-group">
         <h3>Map statement columns</h3>
@@ -51,8 +52,18 @@
       <p role="status" id="csv-status" tabindex="-1"></p>
       <section id="preview" class="audit-group" hidden aria-labelledby="preview-heading">
         <h2 id="preview-heading" tabindex="-1">Transaction preview</h2>
-        <dl id="error-key"></dl>
+        <p id="audit-context"></p>
         <p id="totals"></p>
+        <dl id="error-key"></dl>
+        <details id="repeat-lines" hidden><summary>View repeated rows</summary><ul></ul></details>
+        <form id="compare">
+          <label>Posting tolerance (0–7 days) <input aria-describedby="tolerance-help" id="tolerance" type="number" min="0" max="7" step="1" value="2" required></label>
+          <small id="tolerance-help">Look for Firefly entries this many days before or after the bank date. Use 0 for the same day.</small>
+          <button>Compare with Firefly</button>
+        </form>
+        <p role="status" id="comparison-status"></p>
+        <details id="possible-matches" hidden><summary></summary><p>These bank rows may already be in Firefly. Compare each row with the listed Firefly entry to see whether they are the same transaction.</p><ul></ul></details>
+        <details id="ledger-only" hidden><summary>In Firefly only</summary><p>These transactions appear in the selected Firefly account. We found no matching row in this CSV. Check whether they appear on your bank statement.</p><ul></ul></details>
         <table><thead><tr><th>Source line</th><th>Date</th><th>Posting date</th><th>Description</th><th>Signed amount</th><th>Review</th></tr></thead><tbody id="rows"></tbody></table>
         <div class="pager"><button type="button" id="previous">Previous</button> <span id="page"></span> <button type="button" id="following">Next</button></div>
       </section>

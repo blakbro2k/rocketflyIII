@@ -49,6 +49,18 @@ public class AccountController {
         return new AuditSelection(id, start, end);
     }
 
+    @GetMapping("/api/accounts/{id}/reconciliation/ledger")
+    public List<FireflyAccountService.LedgerEntry> reconciliationLedger(
+            @PathVariable long id,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate start,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end,
+            @RequestParam(defaultValue = "2") int tolerance) {
+        if (end.isBefore(start) || tolerance < 0 || tolerance > 7) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid reconciliation period or tolerance");
+        }
+        return accounts.ledger(id, start.minusDays(tolerance), end.plusDays(tolerance));
+    }
+
     @GetMapping("/api/accounts/{id}/activity")
     public AccountActivity activity(
             @RequestAttribute Scope scope,
