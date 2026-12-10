@@ -1,4 +1,5 @@
 import { parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
+import { mappingSuggestions } from "./opposing-accounts.js";
 import { reconcile } from "./reconcile-ledger.js";
 import { api } from "./access-ui.js";
 import { monthPicker } from "./settings.js";
@@ -218,6 +219,13 @@ function renderPage() {
       const outcome = document.createElement("div");
       outcome.textContent = comparison.results.get(row.line);
       cell.append(outcome);
+      const suggestion = comparison.suggestions?.get(row.line);
+      if (suggestion) {
+        const note = document.createElement("div");
+        const names = suggestion.candidates.map(account => account.name + " (#" + account.id + ")");
+        note.textContent = [suggestion.label, ...names].join(" · ");
+        cell.append(note);
+      }
     }
     Array.from(tr.cells).forEach((field, index) => {
       field.dataset.label = headings[index].textContent;
@@ -325,6 +333,18 @@ byId("compare").addEventListener("submit", async event => {
       line:row.line, date:row.date, description:row.description, amount:displayMoney(row.amount), currency
     }));
     comparison = reconcile(bank,entries,start.value,end.value,tolerance);
+    const missingRows = bank.filter(row => comparison.results.get(row.line) === "No Firefly match found");
+    let mappingNotice = "";
+    if (missingRows.length) {
+      try {
+        const accounts = await api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/counterparties");
+        if (version !== comparisonVersion) return;
+        comparison.suggestions = mappingSuggestions(missingRows, entries, accounts);
+      } catch (error) {
+        if (version !== comparisonVersion) return;
+        mappingNotice = " Account suggestions unavailable. " + error.message;
+      }
+    }
     const outcomes = [...comparison.results.values()];
     const matched = outcomes.filter(text=>text.startsWith("Matched")).length;
     const missing = outcomes.filter(text=>text.startsWith("No Firefly match")).length;
@@ -333,6 +353,7 @@ byId("compare").addEventListener("submit", async event => {
       "No Firefly match found for " + missing + ". Possible matches to review: " + possibleCount +
       ". In Firefly only: " + comparison.unmatched.length + ".";
     if (outcomes.length && !matched) message.textContent += " Check that the selected account and CSV belong together.";
+    message.textContent += mappingNotice;
     const details = byId("ledger-only"), list = details.querySelector("ul");
     for (const entry of comparison.unmatched) {
       const item = document.createElement("li");
