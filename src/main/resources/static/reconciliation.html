@@ -53,16 +53,18 @@
       <section id="preview" class="audit-group" hidden aria-labelledby="preview-heading">
         <h2 id="preview-heading" tabindex="-1">Transaction preview</h2>
         <dl id="error-key"></dl>
+        <div id="repeat-lines"></div>
         <p id="totals"></p>
+        <table><thead><tr><th>Source line</th><th>Date</th><th>Posting date</th><th>Description</th><th>Signed amount</th><th>Review</th></tr></thead><tbody id="rows"></tbody></table>
+        <div class="pager"><button type="button" id="previous">Previous</button> <span id="page"></span> <button type="button" id="following">Next</button></div>
         <form id="compare">
-          <label>Posting tolerance (days, 0–7) <input id="tolerance" type="number" min="0" max="7" step="1" value="2" required></label>
+          <label>Posting tolerance (0–7 days) <input aria-describedby="tolerance-help" id="tolerance" type="number" min="0" max="7" step="1" value="2" required></label>
+          <small id="tolerance-help">Look for Firefly entries this many days before or after the bank date. Use 0 for the same day.</small>
           <button>Compare with Firefly</button>
         </form>
         <p role="status" id="comparison-status"></p>
         <details id="possible-matches" hidden><summary></summary><p>The amount and currency agree within the date tolerance, but the description or competing rows prevent a confirmed match.</p><ul></ul></details>
         <details id="ledger-only" hidden><summary>Unmatched Firefly entries</summary><p>These entries fall inside the audit period and have no confirmed or possible bank match.</p><ul></ul></details>
-        <table><thead><tr><th>Source line</th><th>Date</th><th>Posting date</th><th>Description</th><th>Signed amount</th><th>Review</th></tr></thead><tbody id="rows"></tbody></table>
-        <div class="pager"><button type="button" id="previous">Previous</button> <span id="page"></span> <button type="button" id="following">Next</button></div>
       </section>
     </section>
   </main>

@@ -258,25 +258,21 @@ function updatePreview() {
     feedback.textContent = errors + " rows with errors · " + outside + " outside the audit period";
     const legend = byId("error-key");
     legend.replaceChildren();
-    for (const label of new Set(report.rows.flatMap(reviewLabels))) {
+    const locations = byId("repeat-lines");
+    locations.replaceChildren();
+    const tags = new Set(report.rows.flatMap(reviewLabels));
+    if (tags.delete("Repeated occurrence")) {
+      tags.add("Repeated occurrence");
+      report.rows.forEach((row, index) => {
+        if (row.repeat) locations.append(rowLink(row, index));
+      });
+    }
+    for (const label of tags) {
       const term = document.createElement("dt"), detail = document.createElement("dd");
       const entry = document.createElement("div");
       term.textContent = label;
       detail.textContent = " – " + reviewExplanations[label];
       if (label === "Repeated occurrence" || label === "Outside audit period") entry.className = "warning";
-      if (label === "Repeated occurrence") {
-        const locations = document.createElement("details"), title = document.createElement("summary");
-        const list = document.createElement("ul");
-        report.rows.forEach((row,index) => {
-          if (!row.repeat) return;
-          const li = document.createElement("li");
-          li.append(rowLink(row,index));
-          list.append(li);
-        });
-        title.textContent = "Show repeated rows (" + list.childElementCount + ")";
-        locations.append(title,list);
-        detail.append(locations);
-      }
       entry.append(term, detail);
       legend.append(entry);
     }
