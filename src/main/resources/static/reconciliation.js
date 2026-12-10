@@ -178,7 +178,7 @@ function rowLink(row, index) {
   const link = document.createElement("a");
   link.href = "#source-" + row.line;
   const targetPage = Math.floor(index / 50);
-  link.textContent = "Source line " + row.line + " (page " + (targetPage + 1) + ")";
+  link.textContent =  "Line " + row.line + " (pg " + (targetPage + 1) + ")";
   link.onclick = event => {
     event.preventDefault();
     page = targetPage;
@@ -259,25 +259,42 @@ function updatePreview() {
     const legend = byId("error-key");
     legend.replaceChildren();
     const locations = byId("repeat-lines");
-    locations.replaceChildren();
+    const list = locations.querySelector("ul");
+    list.replaceChildren();
+    locations.open = false;
+    const groups = new Map();
+    let repeats = 0;
+    report.rows.forEach((row, index) => {
+      if (!row.repeat) return;
+      repeats++;
+      if (!groups.has(row.repeatGroup)) {
+        const item = document.createElement("li");
+        item.textContent = [row.date, currency + " " + displayMoney(row.amount), row.description].join(" · ");
+        const links = document.createElement("div");
+        item.append(links);
+        list.append(item);
+        groups.set(row.repeatGroup, links);
+      }
+      const links = groups.get(row.repeatGroup);
+      if (links.childElementCount) links.append(" · ");
+      links.append(rowLink(row, index));
+    });
+    locations.hidden = repeats === 0;
     const tags = new Set(report.rows.flatMap(reviewLabels));
-    if (tags.delete("Repeated occurrence")) {
-      tags.add("Repeated occurrence");
-      report.rows.forEach((row, index) => {
-        if (row.repeat) locations.append(rowLink(row, index));
-      });
-    }
+    if (tags.delete("Repeated occurrence")) tags.add("Repeated occurrence");
     for (const label of tags) {
       const term = document.createElement("dt"), detail = document.createElement("dd");
       const entry = document.createElement("div");
       term.textContent = label;
       detail.textContent = " – " + reviewExplanations[label];
       if (label === "Repeated occurrence" || label === "Outside audit period") entry.className = "warning";
+      if (label === "Repeated occurrence") detail.textContent = " – " + repeats + " rows share transaction details. All are included in the totals.";
       entry.append(term, detail);
       legend.append(entry);
     }
     byId("totals").hidden = report.rows.length > 0 && report.rows.every(row => !row.date);
-    byId("totals").textContent = [choice.text,csv.files[0].name,report.inRange + " rows in range",
+    byId("audit-context").textContent = choice.text + " · " + start.value + " through " + end.value + " · " + csv.files[0].name;
+    byId("totals").textContent = [report.inRange + " rows in range",
       report.eligible + " rows included in totals","Money in " + currency + " " + displayMoney(report.incoming),
       "Money out " + currency + " " + displayMoney(report.outgoing)].join(" · ");
     renderPage(); result.hidden = false;

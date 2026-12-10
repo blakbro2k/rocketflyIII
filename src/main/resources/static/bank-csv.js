@@ -116,7 +116,10 @@ export function preview(records, map, audit) {
     if (row.amount > 0n) incoming += row.amount; else outgoing -= row.amount;
     const key = JSON.stringify([row.date,row.posted,row.description,String(row.amount)]);
     const prior = seen.get(key);
-    if (prior) prior.repeat = row.repeat = true; else seen.set(key,row);
+    if (prior) {
+      prior.repeat = row.repeat = true;
+      prior.repeatGroup = row.repeatGroup = prior.line;
+    } else seen.set(key,row);
   }
   return {rows, incoming, outgoing, eligible, inRange};
 }

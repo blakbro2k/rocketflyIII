@@ -106,8 +106,8 @@
 #custom-format-row[hidden] { display: none; }
 #rows tr:focus { outline: 2px solid #6141a3; outline-offset: -2px; }
 
-#repeat-lines { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-weight: 700; }
-#repeat-lines:empty { display: none; }
+#audit-context, #repeat-lines a { font-weight: 700; }
+#repeat-lines li { margin-bottom: .65rem; }
 #compare { margin-top: 1.25rem; }
 #compare label { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-bottom: .25rem; }
 #compare #tolerance { width: 5rem; }
