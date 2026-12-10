@@ -66,6 +66,15 @@
         <details id="ledger-only" hidden><summary>In Firefly only</summary><p>These transactions appear in the selected Firefly account. We found no matching row in this CSV. Check whether they appear on your bank statement.</p><ul></ul></details>
         <table><thead><tr><th>Source line</th><th>Date</th><th>Posting date</th><th>Description</th><th>Signed amount</th><th>Review</th></tr></thead><tbody id="rows"></tbody></table>
         <div class="pager"><button type="button" id="previous">Previous</button> <span id="page"></span> <button type="button" id="following">Next</button></div>
+        <section id="export-panel" hidden>
+          <h3>Import files</h3>
+          <p id="export-count"></p>
+          <details id="export-review"><summary>Review selected rows</summary><div id="export-rows"></div></details>
+          <p id="export-help">Use both files in Firefly III Data Importer. The statement description supplies the opposing account name. Duplicate detection is enabled.</p>
+          <button type="button" id="export-csv">Download CSV</button>
+          <button type="button" id="export-json">Download config JSON</button>
+          <p role="status" id="export-status"></p>
+        </section>
       </section>
     </section>
   </main>
