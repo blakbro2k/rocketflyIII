@@ -1,0 +1,41 @@
+import { displayMoney } from "./bank-csv.js";
+
+const columns = [
+  ["Source line", "_ignore"], ["Date", "date_transaction"], ["Description", "description"],
+  ["Signed amount", "amount"], ["Currency", "currency-code"], ["Account", "account-name"],
+  ["Opposing account", "opposing-name"]
+];
+
+export function exportSelection(rows, results) {
+  const eligible = [];
+  let held = 0;
+  for (const row of rows) {
+    if (row.outside || row.problems.length || results.get(row.line) !== "No Firefly match found") continue;
+    if (row.repeat) held++;
+    else eligible.push(row);
+  }
+  return {eligible, held};
+}
+
+function csvLine(values) {
+  return values.map(value => '"' + String(value).replaceAll('"', '""') + '"').join(",");
+}
+
+export function importFiles(rows, account) {
+  const id = Number(account.id);
+  if (!rows.length || !Number.isSafeInteger(id) || id <= 0) throw Error("Select missing rows and a valid account.");
+  const lines = [csvLine(columns.map(([name]) => name))];
+  for (const row of rows) {
+    lines.push(csvLine([row.line, row.date, row.description, displayMoney(row.amount),
+      account.currency, account.name, row.description]));
+  }
+  const config = {
+    version:3, flow:"file", content_type:"csv", conversion:false, date:"Y-m-d",
+    default_account:id, delimiter:"comma", headers:true, rules:true, webhooks:false,
+    skip_form:false, add_import_tag:true, roles:columns.map(([,role]) => role),
+    do_mapping:columns.map(() => false), mapping:[],
+    duplicate_detection_method:"classic", ignore_duplicate_lines:true, ignore_duplicate_transactions:true,
+    unique_column_index:0, unique_column_type:""
+  };
+  return {csv:lines.join("\r\n") + "\r\n", json:JSON.stringify(config, null, 2) + "\n"};
+}

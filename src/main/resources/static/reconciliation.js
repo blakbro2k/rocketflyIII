@@ -1,4 +1,5 @@
 import { parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
+import { exportSelection, importFiles } from "./reconciliation-export.js";
 import { reconcile } from "./reconcile-ledger.js";
 import { api } from "./access-ui.js";
 import { monthPicker } from "./settings.js";
@@ -55,6 +56,9 @@ let comparison, comparisonVersion = 0;
 function clearComparison() {
   comparisonVersion++;
   comparison = null;
+  byId("export-panel").hidden = true;
+  byId("export-rows").replaceChildren();
+  byId("export-status").textContent = "";
   byId("comparison-status").textContent = "";
   byId("possible-matches").hidden = true;
   byId("possible-matches").querySelector("ul").replaceChildren();
@@ -353,11 +357,71 @@ byId("compare").addEventListener("submit", async event => {
     possible.hidden = !possibleList.childElementCount;
     possible.open = possibleList.childElementCount <= 10;
     possible.querySelector("summary").textContent = "Possible matches to review (" + possibleList.childElementCount + ")";
+    prepareExport();
     renderPage();
   } catch (error) {
     if (version === comparisonVersion) message.textContent = "Comparison unavailable. " + error.message;
   }
 });
+
+function prepareExport() {
+  const {eligible, held} = exportSelection(report.rows, comparison.results);
+  const selected = new Set(eligible);
+  const panel = byId("export-panel");
+  const list = byId("export-rows");
+  const buttons = [byId("export-csv"), byId("export-json")];
+  function update() {
+    byId("export-count").textContent = selected.size + " missing rows selected for import." +
+      (held ? " " + held + " missing repeated rows held for separate review." : "");
+    buttons.forEach(button => { button.disabled = !selected.size; });
+  }
+  const fragment = document.createDocumentFragment();
+  for (const row of eligible) {
+    const label = document.createElement("label");
+    label.className = "check-row";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = true;
+    box.onchange = () => {
+      if (box.checked) selected.add(row);
+      else selected.delete(row);
+      update();
+    };
+    label.append(box, " Line " + row.line + " · " + row.date + " · " + displayMoney(row.amount) + " · " + row.description);
+    fragment.append(label);
+  }
+  list.replaceChildren(fragment);
+  byId("export-review").open = false;
+  byId("export-review").hidden = !eligible.length;
+  byId("export-help").hidden = !eligible.length;
+  panel.hidden = false;
+  update();
+  for (const [index, ext] of ["csv","json"].entries()) {
+    buttons[index].onclick = async () => {
+      const version = comparisonVersion;
+      try {
+        const dates = new URLSearchParams({start:start.value, end:end.value});
+        await api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation?" + dates);
+        if (version !== comparisonVersion || !selected.size) return;
+        const choice = account.selectedOptions[0];
+        const files = importFiles(eligible.filter(row => selected.has(row)), {
+          id:choice.value, name:choice.text, currency:choice.dataset.currency
+        });
+        const url = URL.createObjectURL(new Blob([files[ext]], {
+          type:ext === "csv" ? "text/csv;charset=utf-8" : "application/json"
+        }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "audit-" + choice.value + "-" + start.value + "_to_" + end.value + "-standard." + ext;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        byId("export-status").textContent = link.download;
+      } catch (error) {
+        if (version === comparisonVersion) byId("export-status").textContent = error.message;
+      }
+    };
+  }
+}
 
 try {
   if (!await api("/api/me/reconciliation")) throw new Error("Access denied.");
