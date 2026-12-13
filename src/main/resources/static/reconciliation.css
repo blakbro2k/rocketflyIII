@@ -131,3 +131,7 @@
 @media (min-width: 44rem) {
   #requirements ul { grid-template-columns: 1fr 1fr 1.4fr; }
 }
+
+#verified-panel { margin-top: 1.5rem; border-top: 1px solid #ddd; }
+#verified-rows > div { padding: .75rem 0; border-bottom: 1px solid #ddd; overflow-wrap: anywhere; }
+.repeat-caution { padding: .75rem; background: #ffed99; color: #171717; border-radius: .35rem; }

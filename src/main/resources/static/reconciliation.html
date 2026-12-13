@@ -69,17 +69,28 @@
           <button>Compare with Firefly</button>
         </form>
         <p role="status" id="comparison-status"></p>
+        <p id="export-guide" hidden>Standard files skip repeated rows, confirmed Firefly III matches and possible matches. You can verify legitimate repeats separately. <a href="#export-panel">Review import files</a></p>
         <details id="possible-matches" hidden><summary></summary><p>These bank rows may already be in Firefly. Compare each row with the listed Firefly entry to see whether they are the same transaction.</p><ul></ul></details>
         <details id="ledger-only" hidden><summary>In Firefly only</summary><p>These transactions appear in the selected Firefly account. We found no matching row in this CSV. Check whether they appear on your bank statement.</p><ul></ul></details>
         <table><thead><tr><th>Source line</th><th>Date</th><th>Posting date</th><th>Description</th><th>Signed amount</th><th>Review</th></tr></thead><tbody id="rows"></tbody></table>
         <div class="pager"><button type="button" id="previous">Previous</button> <span id="page"></span> <button type="button" id="following">Next</button></div>
         <section id="export-panel" hidden>
-          <h3>Import files</h3>
+          <h3>Standard import</h3>
+          <p>Only selected missing transactions are included. Rocketfly III skips repeated rows, Firefly III matches and possible matches. Downloading files does not change Firefly III.</p>
           <p id="export-count"></p>
           <details id="export-review"><summary>Review selected rows</summary><div id="export-rows"></div></details>
           <p id="export-help">Use both files in Firefly III Data Importer. The statement description supplies the opposing account name. Duplicate detection is enabled.</p>
           <button type="button" id="export-csv">Download CSV</button>
           <button type="button" id="export-json">Download config JSON</button>
+          <section id="verified-panel" hidden>
+            <h3>Verified repeats</h3>
+            <p>Check each group against your bank statement. For two verified transactions, Rocketfly III exports both if neither is in Firefly III, one if one is already there, and none if both are there. Possible matches stay out.</p>
+            <div id="verified-rows"></div>
+            <p id="verified-count" role="status"></p>
+            <p class="repeat-caution"><strong>Duplicate detection is off for verified repeats.</strong> Use this JSON only with its verified CSV. Import once, then compare again before retrying.</p>
+            <button type="button" id="verified-csv" disabled>Download verified CSV</button>
+            <button type="button" id="verified-json" disabled>Download verified JSON</button>
+          </section>
           <p role="status" id="export-status"></p>
         </section>
       </section>

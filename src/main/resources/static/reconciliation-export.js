@@ -21,7 +21,21 @@ function csvLine(values) {
   return values.map(value => '"' + String(value).replaceAll('"', '""') + '"').join(",");
 }
 
-export function importFiles(rows, account) {
+export function repeatGroups(rows, results) {
+  const groups = new Map();
+  for (const row of rows) {
+    if (!row.repeat || row.outside || row.problems.length) continue;
+    if (!groups.has(row.repeatGroup)) groups.set(row.repeatGroup, {rows:[], missing:[]});
+    const group = groups.get(row.repeatGroup);
+    group.rows.push(row);
+    if (results.get(row.line) === "No Firefly match found") group.missing.push(row);
+  }
+  return [...groups.values()].filter(group => group.missing.length);
+}
+
+export function importFiles(rows, account, verified = false) {
+  if (rows.some(row => Boolean(row.repeat) !== verified || row.outside || row.problems.length))
+    throw Error("Keep standard and verified repeat files separate.");
   const id = Number(account.id);
   if (!rows.length || !Number.isSafeInteger(id) || id <= 0) throw Error("Select missing rows and a valid account.");
   const lines = [csvLine(columns.map(([name]) => name))];
@@ -34,7 +48,8 @@ export function importFiles(rows, account) {
     default_account:id, delimiter:"comma", headers:true, rules:true, webhooks:false,
     skip_form:false, add_import_tag:true, roles:columns.map(([,role]) => role),
     do_mapping:columns.map(() => false), mapping:[],
-    duplicate_detection_method:"classic", ignore_duplicate_lines:true, ignore_duplicate_transactions:true,
+    duplicate_detection_method:verified ? "none" : "classic",
+    ignore_duplicate_lines:!verified, ignore_duplicate_transactions:!verified,
     unique_column_index:0, unique_column_type:""
   };
   return {csv:lines.join("\r\n") + "\r\n", json:JSON.stringify(config, null, 2) + "\n"};
