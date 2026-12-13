@@ -450,10 +450,11 @@ function prepareExport(bank, params, tolerance) {
     const net = [...approved].reduce((sum,row) => sum + row.amount, 0n);
     byId("verified-count").textContent = approved.size + " of " + held +
       " missing repeats selected · Net change " + account.selectedOptions[0].dataset.currency + " " + displayMoney(net);
-    repeatButtons.forEach(button => { button.disabled = !approved.size; });
+    repeatButtons.forEach(button => { button.hidden = !approved.size; });
+    byId("repeat-caution").hidden = !approved.size;
     byId("export-count").textContent = selected.size + " missing rows selected for import." +
       (held ? " " + held + " missing repeated rows held for separate review." : "");
-    buttons.forEach(button => { button.disabled = !selected.size; });
+    buttons.forEach(button => { button.hidden = !selected.size; });
   }
   const fragment = document.createDocumentFragment();
   for (const row of eligible) {

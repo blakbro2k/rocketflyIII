@@ -80,16 +80,16 @@
           <p id="export-count"></p>
           <details id="export-review"><summary>Review selected rows</summary><div id="export-rows"></div></details>
           <p id="export-help">Use both files in Firefly III Data Importer. The statement description supplies the opposing account name. Duplicate detection is enabled.</p>
-          <button type="button" id="export-csv">Download CSV</button>
-          <button type="button" id="export-json">Download config JSON</button>
+          <button type="button" id="export-csv" hidden>Download CSV</button>
+          <button type="button" id="export-json" hidden>Download config JSON</button>
           <section id="verified-panel" hidden>
             <h3>Verified repeats</h3>
             <p>Check each group against your bank statement. For two verified transactions, Rocketfly III exports both if neither is in Firefly III, one if one is already there, and none if both are there. Possible matches stay out.</p>
             <div id="verified-rows"></div>
             <p id="verified-count" role="status"></p>
-            <p class="repeat-caution"><strong>Duplicate detection is off for verified repeats.</strong> Use this JSON only with its verified CSV. Import once, then compare again before retrying.</p>
-            <button type="button" id="verified-csv" disabled>Download verified CSV</button>
-            <button type="button" id="verified-json" disabled>Download verified JSON</button>
+            <p class="repeat-caution" id="repeat-caution" hidden><strong>Import these files only once.</strong> This JSON turns off duplicate checks so Firefly III can import each transaction you verified. Importing the same CSV again could add those transactions twice. Use this JSON only with its verified CSV. If you need to retry, compare again and download fresh files.</p>
+            <button type="button" id="verified-csv" hidden>Download verified CSV</button>
+            <button type="button" id="verified-json" hidden>Download verified JSON</button>
           </section>
           <p role="status" id="export-status"></p>
         </section>
