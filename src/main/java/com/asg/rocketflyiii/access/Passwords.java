@@ -140,7 +140,8 @@ public class Passwords {
 
     @PostMapping("/api/recovery/request")
     public void request(@RequestBody Request input, HttpServletRequest req) {
-        if (!mail.enabled() || input.username() == null || input.username().length() > 64) return;
+        if (!mail.enabled()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        if (input.username() == null || input.username().length() > 64) return;
         String name = input.username().strip().toLowerCase(Locale.ROOT);
         if (!allow("request:" + req.getRemoteAddr(), 20) || !allow("name:" + name, 3)) return;
         delivery.execute(() -> {

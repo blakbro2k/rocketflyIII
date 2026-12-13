@@ -2,11 +2,24 @@ import { api } from "./access-ui.js";
 
 const token = location.hash.slice(1);
 const feedback = document.querySelector("#feedback");
+const requestForm = document.querySelector("#request");
+function unavailable() {
+  requestForm.hidden = true;
+  feedback.textContent = "Please contact your administrator.";
+}
+
 if (token && document.querySelector("#reset")) {
   history.replaceState(null, "", location.pathname);
   document.querySelector("h1").textContent = "Reset password";
   document.querySelector("#request").hidden = true;
   document.querySelector("#reset").hidden = false;
+} else if (requestForm) {
+  try {
+    if (await api("/api/recovery/available")) requestForm.hidden = false;
+    else unavailable();
+  } catch {
+    unavailable();
+  }
 }
 
 for (const form of document.forms) {
@@ -17,8 +30,13 @@ for (const form of document.forms) {
     button.disabled = true;
     try {
       if (form.id === "request") {
-        await api("/api/recovery/request", "POST", {username:values.username});
-        feedback.textContent = "If recovery is configured for this profile, check your email for a link valid for 15 minutes.";
+        try {
+          await api("/api/recovery/request", "POST", {username:values.username});
+        } catch {
+          unavailable();
+          return;
+        }
+        feedback.textContent = "If recovery is configured for this profile, check your email for a link valid for 15 minutes. If it does not arrive, please contact your administrator.";
         form.reset();
         return;
       }

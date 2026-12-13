@@ -33,7 +33,7 @@ public class WebAccess implements WebMvcConfigurer, HandlerInterceptor {
                                 a.requestMatchers(
                                                 "/setup.html",
                                                 "/recover.html", "/password.js",
-                                                "/api/recovery/request", "/api/recovery/finish",
+                                                "/api/recovery/available", "/api/recovery/request", "/api/recovery/finish",
                                                 "/setup.js",
                                                 "/accounts.css",
                                                 "/rocket-mark.svg",
@@ -96,7 +96,7 @@ public class WebAccess implements WebMvcConfigurer, HandlerInterceptor {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(this)
                 .addPathPatterns("/api/**", "/roles.html", "/profiles.html", "/system.html")
-                .excludePathPatterns("/api/setup", "/api/csrf", "/api/recovery/request", "/api/recovery/finish");
+                .excludePathPatterns("/api/setup", "/api/csrf", "/api/recovery/available", "/api/recovery/request", "/api/recovery/finish");
     }
 
     @Override

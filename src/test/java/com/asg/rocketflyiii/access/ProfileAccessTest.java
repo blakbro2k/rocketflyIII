@@ -95,6 +95,19 @@ class ProfileAccessTest {
     }
 
     @Test
+    void recoveryRequiresWorkingMail() throws Exception {
+        mvc.perform(get("/login").servletPath("/login"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Please contact your administrator.")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("recover.html"))));
+        mvc.perform(get("/api/recovery/available")).andExpect(content().string("false"));
+        passwordPost(new MockHttpSession(), "/api/recovery/request", Map.of("username", "demo"), 503);
+        when(mail.enabled()).thenReturn(true);
+        mvc.perform(get("/login").servletPath("/login"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("recover.html")));
+        mvc.perform(get("/api/recovery/available")).andExpect(content().string("true"));
+    }
+
+    @Test
     void restrictedActivityKeepsAmountsAndHidesUngrantedResourceNames() throws Exception {
         var scope = new WebAccess.Scope(false, Set.of(new AccessStore.Grant("account", "7")));
         var group = json.readTree("""
@@ -345,7 +358,7 @@ class ProfileAccessTest {
         mvc.perform(get("/api/me").session(changed)).andExpect(status().isUnauthorized());
         passwordPost(admin, endpoint + "email", Map.of("current", PASSWORD, "email", "test@example.org"), 200);
         passwords.issue("owner");
-        verifyNoInteractions(mail);
+        verify(mail, never()).sendReset(anyString(), anyString());
         passwords.issue("family");
         var capture = org.mockito.ArgumentCaptor.forClass(String.class);
         verify(mail).sendReset(eq("test@example.org"), capture.capture());

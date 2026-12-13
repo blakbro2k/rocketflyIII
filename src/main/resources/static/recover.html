@@ -8,8 +8,8 @@
 <body><main class="panel access-page">
 <h1>Forgot password?</h1>
 <p role="status" id="feedback"></p>
-<form id="request">
-<p>Enter your Rocketfly III username. If email recovery is unavailable, ask your System Admin for a temporary password. The original administrator can recover access from the Docker host.</p>
+<form id="request" hidden>
+<p>Enter your Rocketfly III username.</p>
 <label>Username<input name="username" autocomplete="username" required maxlength="64"></label>
 <button>Send recovery link</button></form>
 <form id="reset" hidden><label>New password<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>

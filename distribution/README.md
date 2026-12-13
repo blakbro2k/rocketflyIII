@@ -77,6 +77,8 @@ RF_MAIL_PASSWORD=replace-with-mail-credential
 RF_MAIL_FROM=mailer@example.org
 ```
 
+Rocketfly III checks the SMTP connection at startup and every five minutes, including TLS and authentication when configured. Until a check succeeds, sign-in directs users to their administrator. A failed send also disables requests until the next successful check. A connection check cannot verify inbox delivery. Previously issued links still work until they expire or are used.
+
 Use **Forgot password?** with your local username. The latest emailed link is single-use and expires after 15 minutes. Without mail, ask a System Admin for a temporary password. The server limits recovery requests. Check the container logs for delivery failures.
 
 ### Recover a protected administrator
