@@ -87,7 +87,7 @@
             <p>Check each group against your bank statement. For two verified transactions, Rocketfly III exports both if neither is in Firefly III, one if one is already there, and none if both are there. Possible matches stay out.</p>
             <div id="verified-rows"></div>
             <p id="verified-count" role="status"></p>
-            <p class="repeat-caution" id="repeat-caution" hidden><strong>Import these files only once.</strong> This JSON turns off duplicate checks so Firefly III can import each transaction you verified. Importing the same CSV again could add those transactions twice. Use this JSON only with its verified CSV. If you need to retry, compare again and download fresh files.</p>
+            <p class="repeat-caution" id="repeat-caution" hidden><strong>Import these files only once.</strong> If you need to repeat the import, run the comparison again to avoid creating duplicate transactions.</p>
             <button type="button" id="verified-csv" hidden>Download verified CSV</button>
             <button type="button" id="verified-json" hidden>Download verified JSON</button>
           </section>
