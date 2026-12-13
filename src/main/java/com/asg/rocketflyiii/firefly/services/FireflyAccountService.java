@@ -54,9 +54,9 @@ public class FireflyAccountService {
         return account;
     }
 
-    public record LedgerEntry(String journal, String date, String description, String currency, String amount) {}
+    public record LedgerEntry(String journal, String date, String description, String currency, String amount, String counterpartyId) {}
 
-    public List<LedgerEntry> ledger(long id, LocalDate start, LocalDate end) {
+    public List<LedgerEntry> ledger(long id, LocalDate start, LocalDate end, Scope scope) {
         String owner = Long.toString(id);
         String currency = auditableAccount(id, end).path("currency_code").asText("");
         if (currency.isBlank()) throw incomplete();
@@ -91,8 +91,9 @@ public class FireflyAccountService {
                         var amount = new BigDecimal(split.path(field).asText(""));
                         if (outgoing) amount = incoming ? BigDecimal.ZERO : amount.negate();
                         if (!date.isBefore(start) && !date.isAfter(end)) {
+                            String other = split.path(outgoing ? "destination_id" : "source_id").asText("");
                             entries.add(new LedgerEntry(journal, date.toString(), split.path("description").asText(""),
-                                    currency, amount.toPlainString()));
+                                    currency, amount.toPlainString(), scope.allows("account", other) ? other : null));
                         }
                     } catch (NumberFormatException | java.time.DateTimeException ex) {
                         throw incomplete();

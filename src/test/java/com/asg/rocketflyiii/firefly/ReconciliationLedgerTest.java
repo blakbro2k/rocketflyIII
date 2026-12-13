@@ -3,6 +3,8 @@ package com.asg.rocketflyiii.firefly;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.asg.rocketflyiii.access.WebAccess.Scope;
+import java.util.Set;
 import com.asg.rocketflyiii.firefly.api.FireflyClient;
 import com.asg.rocketflyiii.firefly.dto.*;
 import com.asg.rocketflyiii.firefly.services.FireflyAccountService;
@@ -32,10 +34,11 @@ class ReconciliationLedgerTest {
         when(client.getAccountTransactions(1, date, date, 2))
                 .thenReturn(page(2, 2, 12), page(2, 3, 12), page(2, 2, 11));
         var service = new FireflyAccountService(client);
-        var entries = service.ledger(1, date, date);
+        var entries = service.ledger(1, date, date, new Scope(false, Set.of()));
         assertEquals(2, entries.size());
+        assertNull(entries.getFirst().counterpartyId());
         assertEquals("-50", entries.getFirst().amount());
-        assertThrows(ResponseStatusException.class, () -> service.ledger(1, date, date));
-        assertThrows(ResponseStatusException.class, () -> service.ledger(1, date, date));
+        assertThrows(ResponseStatusException.class, () -> service.ledger(1, date, date, new Scope(false, Set.of())));
+        assertThrows(ResponseStatusException.class, () -> service.ledger(1, date, date, new Scope(false, Set.of())));
     }
 }

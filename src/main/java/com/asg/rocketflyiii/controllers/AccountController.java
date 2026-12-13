@@ -51,6 +51,7 @@ public class AccountController {
 
     @GetMapping("/api/accounts/{id}/reconciliation/ledger")
     public List<FireflyAccountService.LedgerEntry> reconciliationLedger(
+            @RequestAttribute Scope scope,
             @PathVariable long id,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate start,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end,
@@ -58,7 +59,20 @@ public class AccountController {
         if (end.isBefore(start) || tolerance < 0 || tolerance > 7) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid reconciliation period or tolerance");
         }
-        return accounts.ledger(id, start.minusDays(tolerance), end.plusDays(tolerance));
+        return accounts.ledger(id, start.minusDays(tolerance), end.plusDays(tolerance), scope);
+    }
+
+    public record MappingAccount(String id, String name, String type) {}
+
+    @GetMapping("/api/accounts/{id}/reconciliation/counterparties")
+    public List<MappingAccount> counterparties(@RequestAttribute Scope scope, @PathVariable long id) {
+        return scope.visible("account", accounts.getAllAccounts()).stream()
+                .filter(item -> !Long.toString(id).equals(item.path("id").asText("")))
+                .map(item -> new MappingAccount(item.path("id").asText(""),
+                        item.path("attributes").path("name").asText(""),
+                        item.path("attributes").path("type").asText("")))
+                .filter(account -> !account.id().isBlank() && !account.name().isBlank())
+                .toList();
     }
 
     @GetMapping("/api/accounts/{id}/activity")
