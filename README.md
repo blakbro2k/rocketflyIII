@@ -1,10 +1,10 @@
 # Rocketfly III
 
-**Understand your Firefly III data. Make informed financial decisions.**
+**Track household spending, review subscriptions and spot possible duplicate transfers.**
 
 Rocketfly III is a free, self-hosted, read-only companion for [Firefly III](https://www.firefly-iii.org/). It gives individuals and households a clearer view of their accounts, budgets, subscriptions and potential data inconsistencies without replacing their existing financial management system.
 
-[Download the latest release](https://github.com/blakbro2k/rocketflyIII/releases/latest) · [PC installation and upgrades](distribution/README.md) · [VPS hosting](docs/vps.md) · [Development roadmap](https://github.com/blakbro2k/rocketflyIII/issues/66)
+[Download the latest release](https://github.com/blakbro2k/rocketflyIII/releases/latest) · [PC installation and upgrades](distribution/README.md) · [VPS hosting](docs/vps.md) · [Product roadmap](ROADMAP.md)
 
 <p align="center">
   <img src="docs/images/family-budget.svg" alt="Illustrative Rocketfly III budget view with a $1,000 budget, $650 spent and $350 remaining." width="600">
@@ -18,7 +18,7 @@ Firefly III is the system of record for your finances. Rocketfly III makes that 
 - **Household-friendly.** Share selected accounts and budgets with other members of your household through independent local profiles and roles.
 - **Explainable insights.** Show the records and reasoning behind a finding so you can investigate and decide what to do in Firefly III.
 
-## Features
+## Available in v0.2.0
 
 | Area | What you can do |
 | --- | --- |
@@ -36,6 +36,22 @@ Open **Utilities → Transfer Detection**, choose a date range of up to 366 days
 Each numbered suggestion shows the original withdrawal and deposit, their account types and descriptions, and the potential transfer between the accounts. Click an original transaction block to open the relevant account and month. Competing suggestions are cross-linked so you can review alternate matches.
 
 Matching amounts and nearby dates are evidence, not confirmation. Review the records before making any corrections manually in Firefly III. Existing transfers are excluded as candidate legs, and possible overlap with existing transfers is flagged.
+
+## Coming next
+
+### Account reconciliation
+
+The development branch can compare a bank CSV with a permitted Firefly III account over a selected date range. Review matched transactions, missing rows, possible matches and entries found only in Firefly. Repeated statement rows retain their source lines so you can check each occurrence.
+
+The [first export under review](https://github.com/blakbro2k/rocketflyIII/pull/82) pairs a CSV of selected missing transactions with a JSON configuration for Firefly III Data Importer. You run the import separately. The first pass holds repeated rows for review.
+
+Before release, the goal is to let you confirm legitimate repeats, check the projected balance, save the audit and return after importing to verify exactly which rows still need attention.
+
+### Subscription suggestions
+
+After reconciliation, Rocketfly III will look for regular charges that may be missing from your tracked subscriptions. Each suggestion should show the merchant, typical amount and payment history so you can judge the pattern.
+
+See the [product roadmap](ROADMAP.md) for tentative dates, release criteria and longer-term ideas.
 
 ## How it works
 
@@ -65,12 +81,6 @@ See the [PC guide](distribution/README.md) for detailed setup, recovery and upgr
 - The System Admin can manage local profiles and roles. Standard profiles see only the resources allowed by their current grants; a budget grant alone does not authorize subscription access.
 - Rocketfly III's local database and profile permissions are separate from Firefly III. Back up the local profiles volume and configuration before upgrading.
 - The default Docker installation binds to localhost. Follow the VPS guidance before making it remotely accessible.
-
-## Roadmap
-
-The project is under active development. Planned work includes account reconciliation against bank exports, importer-ready configuration generation, more refined transfer review, recurring subscription suggestions, and improved deployment and currency formatting. These are planned capabilities, not promises of features in the current release.
-
-Follow the [implementation roadmap](https://github.com/blakbro2k/rocketflyIII/issues/66) and [open issues](https://github.com/blakbro2k/rocketflyIII/issues) for details.
 
 ## Development and contributions
 
