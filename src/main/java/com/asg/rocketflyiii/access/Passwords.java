@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@RestController("profilePasswordController")
 public class Passwords {
     private final AccessStore store;
     private final JdbcClient db;
