@@ -99,10 +99,46 @@ function syncDateFormat() {
   byId("custom-format").required = custom;
 }
 byId("format").addEventListener("change", syncDateFormat);
+function updateRequirements() {
+  const assigned = new Map();
+  byId("columns").querySelectorAll("select").forEach((select, index) => {
+    if (!select.value) return;
+    const header = records[0].fields[index].trim() || "Unnamed column";
+    if (!assigned.has(select.value)) assigned.set(select.value, []);
+    assigned.get(select.value).push((index + 1) + ". " + header);
+  });
+
+  function show(role, hint, columns = []) {
+    const item = byId("required-" + role);
+    item.classList.toggle("mapped", columns.length > 0);
+    item.querySelector("span").textContent = columns.length ? "✓ " + columns.join(" + ") : hint;
+  }
+  for (const role of ["date", "description"]) {
+    const columns = assigned.get(role) || [];
+    if (columns.length === 1) show(role, "", columns);
+    else show(role, columns.length ? "Choose only one column" : "Choose a column");
+  }
+
+  const amount = assigned.get("amount") || [];
+  const debit = assigned.get("debit") || [];
+  const credit = assigned.get("credit") || [];
+  if (amount.length && (debit.length || credit.length)) {
+    show("amount", "Choose one amount format");
+  } else if (amount.length > 1 || debit.length > 1 || credit.length > 1) {
+    show("amount", "Use each role only once");
+  } else if (amount.length || (debit.length && credit.length)) {
+    show("amount", "", [...amount, ...debit, ...credit]);
+  } else {
+    show("amount", debit.length ? "Choose Credit" : credit.length ? "Choose Debit" : "Choose an amount format");
+  }
+}
+byId("columns").addEventListener("change", updateRequirements);
+
 function readColumns() {
   clearComparison();
   mappingError.textContent = "";
   records = [];
+  byId("requirements").hidden = true;
   byId("columns").replaceChildren();
   result.hidden = true;
   try {
@@ -134,6 +170,8 @@ function readColumns() {
       label.append(column, select);
       byId("columns").append(label);
     });
+    updateRequirements();
+    byId("requirements").hidden = false;
     feedback.textContent = "";
   } catch (error) { feedback.textContent = error.message; }
 }
