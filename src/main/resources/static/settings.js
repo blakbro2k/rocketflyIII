@@ -48,7 +48,7 @@ signOut.onsubmit = async event => {
     message.textContent = error.message;
   }
 };
-links.append(link("Display", "/display.html"), signOut);
+links.append(link("Change password", "/password.html"), link("Display", "/display.html"), signOut);
 drawer.append(links);
 const version = document.createElement("footer");
 version.className = "settings-version";

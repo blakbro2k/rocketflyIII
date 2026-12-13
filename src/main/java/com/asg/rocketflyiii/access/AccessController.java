@@ -40,7 +40,7 @@ public class AccessController {
 
     @PostMapping("/api/setup")
     public synchronized void setup(@RequestBody Setup input) throws java.io.IOException {
-        if (input.token() == null
+        if (!store.needsSetup() || input.token() == null
                 || !Files.exists(tokenFile)
                 || Files.getLastModifiedTime(tokenFile)
                         .toInstant()

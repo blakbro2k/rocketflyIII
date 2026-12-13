@@ -96,7 +96,7 @@ def wait_for_startup(base):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--setup", action="store_true", help="Issue a new setup or admin recovery token")
+    parser.add_argument("--setup", action="store_true", help="Issue a new first-time setup token")
     parser.add_argument("--port", type=port_number, metavar="PORT",
                         help="Change the local port of an existing installation")
     parser.add_argument("--upgrade", metavar="TAG",
@@ -141,7 +141,7 @@ def main():
     if first or args.setup:
         subprocess.run(compose + ["exec", "-T", "rocketflyiii", "java", "/app/SetupToken.java"],
                        env=env, check=True)
-        print("Create your first System Admin or recover an existing admin at " + base + "/setup.html")
+        print("Create your first System Admin at " + base + "/setup.html")
     print("Sign in at " + base + "/login")
     if first and not args.no_browser and not os.getenv("SSH_CONNECTION"):
         try:

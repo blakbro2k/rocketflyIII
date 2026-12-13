@@ -40,6 +40,8 @@ class ProfileAccessTest {
     Filter security;
 
     @Autowired AccessStore store;
+    @Autowired Passwords passwords;
+    @MockitoBean ProfileMail mail;
     @MockitoBean FireflyClient firefly;
     MockMvc mvc;
     ObjectMapper json = new ObjectMapper();
@@ -321,10 +323,49 @@ class ProfileAccessTest {
             mvc.perform(get("/api/me").servletPath("/api/me")).andExpect(status().isUnauthorized());
         }
         Files.writeString(directory.resolve("setup-token"), "recovery-token");
-        claim("recovery-token", "replacement-password", 200);
-        mvc.perform(get("/api/admin/profiles").session(admin)).andExpect(status().isUnauthorized());
+        claim("recovery-token", "replacement-password", 403);
+        assertTrue(store.profile("owner").rootAdmin());
+        var user = login("family", PASSWORD);
+        String endpoint = "/api/admin/profiles/family/";
+        var current = Map.of("current", PASSWORD);
+        passwordPost(user, endpoint + "temporary", current, 403);
+        passwordPost(admin, "/api/admin/profiles/owner/temporary", current, 403);
+        passwordPost(admin, endpoint + "temporary", Map.of("current", "incorrect"), 403);
+        var generated = passwordPost(admin, endpoint + "temporary", current, 200);
+        String temporary = json.readTree(generated).path("password").asString();
+        mvc.perform(get("/api/me").session(user)).andExpect(status().isUnauthorized());
+        var restricted = new MockHttpSession();
+        mvc.perform(withToken(post("/login").param("username", "family").param("password", temporary), restricted))
+                .andExpect(redirectedUrl("/password.html"));
+        mvc.perform(get("/api/accounts").session(restricted)).andExpect(status().isForbidden());
+        passwordPost(restricted, "/api/me/password",
+                Map.of("current", temporary, "password", "new-family-password"), 200);
+        var changed = login("family", "new-family-password");
+        passwordPost(admin, endpoint + "password", Map.of("current", PASSWORD, "password", PASSWORD), 200);
+        mvc.perform(get("/api/me").session(changed)).andExpect(status().isUnauthorized());
+        passwordPost(admin, endpoint + "email", Map.of("current", PASSWORD, "email", "test@example.org"), 200);
+        passwords.issue("owner");
+        verifyNoInteractions(mail);
+        passwords.issue("family");
+        var capture = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(mail).sendReset(eq("test@example.org"), capture.capture());
+        var reset = Map.of("token", capture.getValue(), "password", "after-recovery");
+        passwordPost(new MockHttpSession(), "/api/recovery/finish", reset, 200);
+        passwordPost(new MockHttpSession(), "/api/recovery/finish", reset, 400);
+        login("family", "after-recovery");
+        var otherSession = login("owner", PASSWORD);
+        passwordPost(admin, "/api/me/password", Map.of("current", PASSWORD, "password", "replacement-password"), 200);
+        assertTrue(admin.isInvalid());
+        mvc.perform(get("/api/admin/profiles").session(otherSession)).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/admin/profiles").session(login("owner", "replacement-password")))
                 .andExpect(jsonPath("$.length()").value(3));
+    }
+
+    private String passwordPost(MockHttpSession session, String path, Map<String, String> input, int expected)
+            throws Exception {
+        return mvc.perform(withToken(post(path).contentType("application/json")
+                        .content(json.writeValueAsString(input)), session))
+                .andExpect(status().is(expected)).andReturn().getResponse().getContentAsString();
     }
 
     private void verifySubscriptionGrants(MockHttpSession admin, MockHttpSession family, long roleId)

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Forgot password? · Rocketfly III</title>
+<link rel="stylesheet" href="accounts.css">
+<script type="module" src="password.js"></script></head>
+<body><main class="panel access-page">
+<h1>Forgot password?</h1>
+<p role="status" id="feedback"></p>
+<form id="request">
+<p>Enter your Rocketfly III username. If email recovery is unavailable, ask your System Admin for a temporary password. The original administrator can recover access from the Docker host.</p>
+<label>Username<input name="username" autocomplete="username" required maxlength="64"></label>
+<button>Send recovery link</button></form>
+<form id="reset" hidden><label>New password<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+<small>At least 12 characters, up to 72 UTF-8 bytes.</small>
+<label>Confirm new password<input name="confirm" type="password" autocomplete="new-password" required></label><button>Reset password</button></form>
+<a href="/login">Back to sign in</a>
+</main></body></html>

@@ -22,7 +22,7 @@ public class LoginController {
                 <input type="hidden" name="%s" value="%s">
                 <label>Username <input name="username" autocomplete="username" required></label>
                 <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
-                <button>Sign in</button></form></main></body></html>
+                <button>Sign in</button></form><a href="recover.html">Forgot password?</a></main></body></html>
                 """.formatted(
                 error == null ? "" : "<p role=\"alert\">Unable to sign in with these credentials.</p>",
                 HtmlUtils.htmlEscape(csrf.getParameterName()),
