@@ -12,7 +12,7 @@ Rocketfly III is a free, self-hosted, read-only companion for [Firefly III](http
 
 ## Why Rocketfly III?
 
-Firefly III is the system of record for your finances. Rocketfly III makes that information easier to explore, share and understand. It is designed around three principles:
+Firefly III is a transaction-based system of record. Rocketfly III makes that information easier to explore, share and understand. It is designed around three principles:
 
 - **Read first.** Firefly III remains authoritative. Rocketfly III never creates, updates or deletes financial records in Firefly III.
 - **Household-friendly.** Share selected accounts and budgets with other members of your household through independent local profiles and roles.
@@ -84,8 +84,6 @@ See the [PC guide](distribution/README.md) for detailed setup, recovery and upgr
 
 ## Development and contributions
 
-Rocketfly III uses Java 21, Spring Boot, a static JavaScript frontend, a local H2 profiles database and Docker distribution. Use the Maven wrapper from the repository root (`./mvnw verify` or `mvnw.cmd verify` on Windows). See [CONTRIBUTING.md](CONTRIBUTING.md) for the branch and pull request policy.
-
-Bug reports and suggestions are welcome. Please use synthetic examples and redact tokens, financial account details and other private information when opening a public issue.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, issue reporting and pull request guidelines.
 
 Licensed under the [GNU General Public License v3.0](LICENSE).
