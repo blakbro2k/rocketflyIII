@@ -1,4 +1,4 @@
-import { loadHistory, verify } from "./reconciliation-history.js";
+import { checkAccount, loadHistory, verify } from "./reconciliation-history.js";
 import { closingCandidate, parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
 import { exportSelection, repeatGroups, importFiles } from "./reconciliation-export.js";
 import { reconcile } from "./reconcile-ledger.js";
@@ -57,6 +57,7 @@ let comparison, comparisonVersion = 0;
 function clearComparison() {
   comparisonVersion++;
   comparison = null;
+  byId("account-warning").hidden = true;
   byId("verification").hidden = true;
   byId("export-panel").hidden = true;
   byId("export-guide").hidden = true;
@@ -386,11 +387,16 @@ byId("compare").addEventListener("submit", async event => {
     message.textContent = matched + " of " + outcomes.length + " bank rows matched. " +
       "No Firefly match found for " + missing + ". Possible matches to review: " + possibleCount +
       ". In Firefly only: " + comparison.unmatched.length + ".";
-    if (outcomes.length && !matched) message.textContent += " Check that the selected account and CSV belong together.";
+    if (checkAccount(outcomes.length, matched, comparison.unmatched.length)) {
+      byId("account-warning").hidden = false;
+      byId("account-reason").textContent = "Only " + matched + " of " + outcomes.length +
+        " rows matched " + account.selectedOptions[0].text + ". Confirm that " + csv.files[0].name +
+        " belongs to this account. Check the date range and amount signs before exporting.";
+    }
     const details = byId("ledger-only"), list = details.querySelector("ul");
     for (const entry of comparison.unmatched) {
       const item = document.createElement("li");
-      item.textContent = [entry.date, entry.description, entry.currency + " " + entry.amount, "Firefly #" + entry.journal].join(" · ");
+      item.textContent = [entry.date, entry.description, entry.currency + " " + entry.amount.replace(/(\.\d\d.*?)0+$/, "$1"), "Firefly #" + entry.journal].join(" · ");
       list.append(item);
     }
     details.querySelector("summary").textContent = "In Firefly only (" + comparison.unmatched.length + ")";

@@ -32,6 +32,26 @@ export async function loadHistory() {
   }
 }
 
+export function checkAccount(total, matched, extra) {
+  return total > 0 && (matched === 0 || (total >= 20 && matched / total < 0.05 && extra > 0));
+}
+
+export function verificationError(error) {
+  const messages = {
+    400:"Check the dates, currency and balance format, then compare again.",
+    401:"Sign in again and repeat the comparison.",
+    403:"Refresh the page and check that you still have reconciliation access for this account.",
+    409:"A Firefly match changed during verification. Compare again before importing.",
+    413:"The verification request was too large. Try a shorter audit period.",
+    422:"An amount cannot be verified without rounding. Check the amounts and currency precision.",
+    500:"Rocketfly III could not complete verification or save the result. Ask your administrator to check the server logs.",
+    502:"Rocketfly III could not read a complete Firefly response. Retry the comparison.",
+    503:"Firefly III was unavailable during verification. Try again shortly."
+  };
+  const reason = messages[error.status] || "Retry the comparison. If this continues, check the Rocketfly III logs.";
+  return "Comparison completed. Verification failed" + (error.status ? " (HTTP " + error.status + ")" : "") + ". " + reason;
+}
+
 export async function verify(bank, comparison, options, current) {
   const panel = byId("verification");
   panel.hidden = false;
@@ -64,7 +84,7 @@ export async function verify(bank, comparison, options, current) {
     if (check.boundary) line("Some matches fall outside this period. Review the posting dates.");
     if (check.additional) line("Review Firefly entries without a confirmed bank match below.");
     loadHistory();
-  } catch {
-    if (current()) panel.textContent = "Verification unavailable. Check your connection and compare again before relying on these results.";
+  } catch (error) {
+    if (current()) panel.textContent = verificationError(error);
   }
 }

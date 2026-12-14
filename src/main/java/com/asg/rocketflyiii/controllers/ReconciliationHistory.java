@@ -53,8 +53,11 @@ public class ReconciliationHistory {
     }
 
     private static BigDecimal money(String value) {
-        require(value != null && value.matches("-?[0-9]{1,34}([.][0-9]{1,8})?"));
-        return new BigDecimal(value);
+        try {
+            return BalanceCheck.exactAmount(value);
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.valueOf(422), "Unsupported amount precision");
+        }
     }
 
     private BigDecimal balance(tools.jackson.databind.JsonNode account, LocalDate date, String currency) {
@@ -104,8 +107,9 @@ public class ReconciliationHistory {
                 continue;
             }
             var entry = remaining.remove(row.journal());
-            require(entry != null && !row.possible() && amount.compareTo(money(entry.amount())) == 0
-                    && normalize(row.description()).equals(normalize(entry.description())));
+            if (!(entry != null && !row.possible() && amount.compareTo(money(entry.amount())) == 0
+                    && normalize(row.description()).equals(normalize(entry.description()))))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Ledger match changed");
             var date = LocalDate.parse(entry.date());
             require(Math.abs(ChronoUnit.DAYS.between(row.date(), date)) <= audit.tolerance());
             boundary |= date.isBefore(start) || date.isAfter(end);

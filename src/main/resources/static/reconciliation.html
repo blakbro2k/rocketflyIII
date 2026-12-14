@@ -78,6 +78,11 @@
           <p>Each comparison saves a summary locally for people with access to this account and reconciliation. Statement rows are not saved.</p>
           <button>Compare with Firefly</button>
         </form>
+        <div id="account-warning" hidden role="alert">
+          <strong>Check the account before importing</strong>
+          <div id="account-reason"></div>
+          <a href="#account">Review account and dates</a>
+        </div>
         <div id="verification" hidden role="status"></div>
         <p role="status" id="comparison-status"></p>
         <p id="export-guide" hidden>Standard files skip repeated rows, confirmed Firefly III matches and possible matches. You can verify legitimate repeats separately. <a href="#export-panel">Review import files</a></p>

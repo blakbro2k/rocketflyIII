@@ -5,6 +5,14 @@ import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 
 class BalanceCheckTest {
+    @Test
+    void acceptsFireflyPaddingWithoutRounding() {
+        assertEquals("-15.99000000", BalanceCheck.exactAmount("-15.990000000000").toPlainString());
+        assertEquals("0.00000001", BalanceCheck.exactAmount("0.000000010000").toPlainString());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> BalanceCheck.exactAmount("0.000000001000"));
+    }
+
     private final BigDecimal zero = BigDecimal.ZERO;
 
     @Test

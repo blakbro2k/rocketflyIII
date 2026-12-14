@@ -143,3 +143,4 @@
 #verification.pending { background: #ffed99; color: #171717; }
 #verification.discrepancy { background: #991b31; color: white; }
 #history-list li { margin-bottom: .75rem; }
+#account-warning { background: #ffed99; color: #171717; padding: .8rem; margin-top: 1rem; border-radius: .4rem; line-height: 1.5; }

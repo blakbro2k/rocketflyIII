@@ -4,6 +4,14 @@ import java.math.BigDecimal;
 
 record BalanceCheck(BigDecimal bankOpen, BigDecimal ledgerOpen, BigDecimal bankClose,
         BigDecimal ledgerClose, int missing, int possible, int additional, boolean boundary) {
+    // Firefly can serialize money with twelve places. Never round away a real difference.
+    static BigDecimal exactAmount(String value) {
+        if (value == null || !value.matches("-?[0-9]{1,34}([.][0-9]{1,8}0{0,24})?"))
+            throw new IllegalArgumentException("Unsupported amount");
+        var amount = new BigDecimal(value);
+        return amount.scale() > 8 ? amount.setScale(8) : amount;
+    }
+
     static BigDecimal difference(BigDecimal bank, BigDecimal ledger) {
         return bank == null || ledger == null ? null : bank.subtract(ledger);
     }

@@ -251,10 +251,10 @@ class ProfileAccessTest {
                 .andExpect(status().isForbidden());
         var asOf = java.time.LocalDate.parse(day);
         when(firefly.getDatedAccount(101, asOf)).thenReturn(json.readTree("""
-                {"type":"asset","currency_code":"USD","current_balance":"25.00","current_balance_date":"2025-01-31T12:00:00Z"}
+                {"type":"asset","currency_code":"USD","current_balance":"25.000000000000","current_balance_date":"2025-01-31T12:00:00Z"}
                 """));
         when(firefly.getDatedAccount(101, asOf.minusDays(1))).thenReturn(json.readTree("""
-                {"type":"asset","currency_code":"USD","current_balance":"25.00","current_balance_date":"2025-01-30T12:00:00Z"}
+                {"type":"asset","currency_code":"USD","current_balance":"25.000000000000","current_balance_date":"2025-01-30T12:00:00Z"}
                 """));
         when(firefly.getAccountTransactions(101, asOf, asOf, 1)).thenReturn(
                 new FireflyPage(List.of(), new FireflyMeta(new FireflyPagination(0, 0, 50, 1, 1))));
