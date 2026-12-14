@@ -1,4 +1,5 @@
 import { parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
+import { exportSelection, repeatGroups, importFiles } from "./reconciliation-export.js";
 import { reconcile } from "./reconcile-ledger.js";
 import { api } from "./access-ui.js";
 import { monthPicker } from "./settings.js";
@@ -55,6 +56,11 @@ let comparison, comparisonVersion = 0;
 function clearComparison() {
   comparisonVersion++;
   comparison = null;
+  byId("export-panel").hidden = true;
+  byId("export-guide").hidden = true;
+  byId("verified-rows").replaceChildren();
+  byId("export-rows").replaceChildren();
+  byId("export-status").textContent = "";
   byId("comparison-status").textContent = "";
   byId("possible-matches").hidden = true;
   byId("possible-matches").querySelector("ul").replaceChildren();
@@ -95,10 +101,46 @@ function syncDateFormat() {
   byId("custom-format").required = custom;
 }
 byId("format").addEventListener("change", syncDateFormat);
+function updateRequirements() {
+  const assigned = new Map();
+  byId("columns").querySelectorAll("select").forEach((select, index) => {
+    if (!select.value) return;
+    const header = records[0].fields[index].trim() || "Unnamed column";
+    if (!assigned.has(select.value)) assigned.set(select.value, []);
+    assigned.get(select.value).push((index + 1) + ". " + header);
+  });
+
+  function show(role, hint, columns = []) {
+    const item = byId("required-" + role);
+    item.classList.toggle("mapped", columns.length > 0);
+    item.querySelector("span").textContent = columns.length ? "✓ " + columns.join(" + ") : hint;
+  }
+  for (const role of ["date", "description"]) {
+    const columns = assigned.get(role) || [];
+    if (columns.length === 1) show(role, "", columns);
+    else show(role, columns.length ? "Choose only one column" : "Choose a column");
+  }
+
+  const amount = assigned.get("amount") || [];
+  const debit = assigned.get("debit") || [];
+  const credit = assigned.get("credit") || [];
+  if (amount.length && (debit.length || credit.length)) {
+    show("amount", "Choose one amount format");
+  } else if (amount.length > 1 || debit.length > 1 || credit.length > 1) {
+    show("amount", "Use each role only once");
+  } else if (amount.length || (debit.length && credit.length)) {
+    show("amount", "", [...amount, ...debit, ...credit]);
+  } else {
+    show("amount", debit.length ? "Choose Credit" : credit.length ? "Choose Debit" : "Choose an amount format");
+  }
+}
+byId("columns").addEventListener("change", updateRequirements);
+
 function readColumns() {
   clearComparison();
   mappingError.textContent = "";
   records = [];
+  byId("requirements").hidden = true;
   byId("columns").replaceChildren();
   result.hidden = true;
   try {
@@ -130,6 +172,8 @@ function readColumns() {
       label.append(column, select);
       byId("columns").append(label);
     });
+    updateRequirements();
+    byId("requirements").hidden = false;
     feedback.textContent = "";
   } catch (error) { feedback.textContent = error.message; }
 }
@@ -288,7 +332,7 @@ function updatePreview() {
       term.textContent = label;
       detail.textContent = " – " + reviewExplanations[label];
       if (label === "Repeated occurrence" || label === "Outside audit period") entry.className = "warning";
-      if (label === "Repeated occurrence") detail.textContent = " – " + repeats + " rows share transaction details. All are included in the totals.";
+      if (label === "Repeated occurrence") detail.textContent = " – " + repeats + " rows share transaction details. Included in preview totals. The standard export skips these rows. Verify legitimate repeats separately after comparing.";
       entry.append(term, detail);
       legend.append(entry);
     }
@@ -353,11 +397,127 @@ byId("compare").addEventListener("submit", async event => {
     possible.hidden = !possibleList.childElementCount;
     possible.open = possibleList.childElementCount <= 10;
     possible.querySelector("summary").textContent = "Possible matches to review (" + possibleList.childElementCount + ")";
+    prepareExport(bank, params, tolerance);
     renderPage();
   } catch (error) {
     if (version === comparisonVersion) message.textContent = "Comparison unavailable. " + error.message;
   }
 });
+
+function prepareExport(bank, params, tolerance) {
+  byId("export-guide").hidden = false;
+  const groups = repeatGroups(report.rows, comparison.results);
+  const approved = new Set();
+  const repeatButtons = [byId("verified-csv"), byId("verified-json")];
+  const verifiedList = byId("verified-rows");
+  byId("verified-panel").hidden = !groups.length;
+  for (const group of groups) {
+    const first = group.rows[0];
+    const item = document.createElement("div");
+    const heading = document.createElement("strong");
+    heading.textContent = [first.date, first.description, displayMoney(first.amount) + " each"].join(" · ");
+    item.append(heading);
+    for (const row of group.rows) {
+      const detail = document.createElement("div");
+      detail.textContent = "Line " + row.line + " · " + (group.missing.includes(row)
+        ? "Missing — include if verified" : comparison.results.get(row.line) + " — skip");
+      item.append(detail);
+    }
+    const label = document.createElement("label");
+    label.className = "check-row";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.onchange = () => {
+      for (const row of group.missing) {
+        if (box.checked) approved.add(row);
+        else approved.delete(row);
+      }
+      update();
+    };
+    label.append(box, " I verified all " + group.rows.length + " separate transactions on my bank statement.");
+    item.append(label);
+    verifiedList.append(item);
+  }
+  const {eligible, held} = exportSelection(report.rows, comparison.results);
+  const selected = new Set(eligible);
+  const panel = byId("export-panel");
+  const list = byId("export-rows");
+  const buttons = [byId("export-csv"), byId("export-json")];
+  let selectionVersion = 0;
+  function update() {
+    selectionVersion++;
+    byId("export-status").textContent = "";
+    const net = [...approved].reduce((sum,row) => sum + row.amount, 0n);
+    byId("verified-count").textContent = approved.size + " of " + held +
+      " missing repeats selected · Net change " + account.selectedOptions[0].dataset.currency + " " + displayMoney(net);
+    repeatButtons.forEach(button => { button.hidden = !approved.size; });
+    byId("repeat-caution").hidden = !approved.size;
+    byId("export-count").textContent = selected.size + " missing rows selected for import." +
+      (held ? " " + held + " missing repeated rows held for separate review." : "");
+    buttons.forEach(button => { button.hidden = !selected.size; });
+  }
+  const fragment = document.createDocumentFragment();
+  for (const row of eligible) {
+    const label = document.createElement("label");
+    label.className = "check-row";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = true;
+    box.onchange = () => {
+      if (box.checked) selected.add(row);
+      else selected.delete(row);
+      update();
+    };
+    label.append(box, " Line " + row.line + " · " + row.date + " · " + displayMoney(row.amount) + " · " + row.description);
+    fragment.append(label);
+  }
+  list.replaceChildren(fragment);
+  byId("export-review").open = false;
+  byId("export-review").hidden = !eligible.length;
+  byId("export-help").hidden = !eligible.length;
+  panel.hidden = false;
+  update();
+  for (const [index, ext] of ["csv","json"].entries()) {
+    buttons[index].onclick = () => download(ext, false);
+    repeatButtons[index].onclick = () => download(ext, true);
+  }
+  async function download(ext, verified) {
+    const version = comparisonVersion, selection = selectionVersion;
+    const rows = report.rows.filter(row => (verified ? approved : selected).has(row));
+    if (!rows.length) return;
+    try {
+      const endpoint = "/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/ledger?";
+      const ledger = await api(endpoint + params);
+      if (version !== comparisonVersion || selection !== selectionVersion) return;
+      const fresh = reconcile(bank, ledger, start.value, end.value, tolerance);
+      const changed = verified && groups.some(group => group.missing.some(row => approved.has(row)) &&
+        group.rows.some(row => fresh.results.get(row.line) !== comparison.results.get(row.line)));
+      if (changed || rows.some(row => fresh.results.get(row.line) !== "No Firefly match found")) {
+        clearComparison();
+        renderPage();
+        const message = byId("comparison-status");
+        message.textContent = "Firefly matches changed. Discard earlier files, compare again and review your selections.";
+        message.scrollIntoView();
+        return;
+      }
+      const choice = account.selectedOptions[0];
+      const files = importFiles(rows, {
+        id:choice.value, name:choice.text, currency:choice.dataset.currency
+      }, verified);
+      const url = URL.createObjectURL(new Blob([files[ext]], {
+        type:ext === "csv" ? "text/csv;charset=utf-8" : "application/json"
+      }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "audit-" + choice.value + "-" + start.value + "_to_" + end.value + (verified ? "-verified-repeats." : "-standard.") + ext;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      byId("export-status").textContent = link.download;
+    } catch (error) {
+      if (version === comparisonVersion) byId("export-status").textContent = error.message;
+    }
+  }
+}
 
 try {
   if (!await api("/api/me/reconciliation")) throw new Error("Access denied.");

@@ -43,7 +43,14 @@
         <section class="audit-group">
         <h3>Map statement columns</h3>
         <p id="mapping-error" role="alert" tabindex="-1"></p>
-        <p>Assign transaction date, description, and either a signed amount or separate debit and credit columns. You can ignore unused columns.</p>
+        <div id="requirements" hidden>
+          <strong>Required columns</strong>
+          <ul aria-live="polite" aria-atomic="true">
+            <li id="required-date"><strong>Transaction date</strong><span></span></li>
+            <li id="required-description"><strong>Description</strong><span></span></li>
+            <li id="required-amount"><strong>Amount or both Debit and Credit</strong><span></span></li>
+          </ul>
+        </div>
         <div id="columns"></div>
         <label class="check-row"><input type="checkbox" id="reverse"> Signed amounts use positive values for money out</label>
         <button>Preview transactions</button>
@@ -62,10 +69,30 @@
           <button>Compare with Firefly</button>
         </form>
         <p role="status" id="comparison-status"></p>
+        <p id="export-guide" hidden>Standard files skip repeated rows, confirmed Firefly III matches and possible matches. You can verify legitimate repeats separately. <a href="#export-panel">Review import files</a></p>
         <details id="possible-matches" hidden><summary></summary><p>These bank rows may already be in Firefly. Compare each row with the listed Firefly entry to see whether they are the same transaction.</p><ul></ul></details>
         <details id="ledger-only" hidden><summary>In Firefly only</summary><p>These transactions appear in the selected Firefly account. We found no matching row in this CSV. Check whether they appear on your bank statement.</p><ul></ul></details>
         <table><thead><tr><th>Source line</th><th>Date</th><th>Posting date</th><th>Description</th><th>Signed amount</th><th>Review</th></tr></thead><tbody id="rows"></tbody></table>
         <div class="pager"><button type="button" id="previous">Previous</button> <span id="page"></span> <button type="button" id="following">Next</button></div>
+        <section id="export-panel" hidden>
+          <h3>Standard import</h3>
+          <p>Only selected missing transactions are included. Rocketfly III skips repeated rows, Firefly III matches and possible matches. Downloading files does not change Firefly III.</p>
+          <p id="export-count"></p>
+          <details id="export-review"><summary>Review selected rows</summary><div id="export-rows"></div></details>
+          <p id="export-help">Use both files in Firefly III Data Importer. The statement description supplies the opposing account name. Duplicate detection is enabled.</p>
+          <button type="button" id="export-csv" hidden>Download CSV</button>
+          <button type="button" id="export-json" hidden>Download config JSON</button>
+          <section id="verified-panel" hidden>
+            <h3>Verified repeats</h3>
+            <p>Check each group against your bank statement. For two verified transactions, Rocketfly III exports both if neither is in Firefly III, one if one is already there, and none if both are there. Possible matches stay out.</p>
+            <div id="verified-rows"></div>
+            <p id="verified-count" role="status"></p>
+            <p class="repeat-caution" id="repeat-caution" hidden><strong>Import these files only once.</strong> If you need to repeat the import, run the comparison again to avoid creating duplicate transactions.</p>
+            <button type="button" id="verified-csv" hidden>Download verified CSV</button>
+            <button type="button" id="verified-json" hidden>Download verified JSON</button>
+          </section>
+          <p role="status" id="export-status"></p>
+        </section>
       </section>
     </section>
   </main>
