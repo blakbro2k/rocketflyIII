@@ -1,4 +1,5 @@
-import { parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
+import { loadHistory, verify } from "./reconciliation-history.js";
+import { closingCandidate, parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
 import { exportSelection, repeatGroups, importFiles } from "./reconciliation-export.js";
 import { reconcile } from "./reconcile-ledger.js";
 import { api } from "./access-ui.js";
@@ -56,6 +57,7 @@ let comparison, comparisonVersion = 0;
 function clearComparison() {
   comparisonVersion++;
   comparison = null;
+  byId("verification").hidden = true;
   byId("export-panel").hidden = true;
   byId("export-guide").hidden = true;
   byId("verified-rows").replaceChildren();
@@ -70,17 +72,17 @@ function clearComparison() {
 const labels = {
   date:"Transaction date", posted:"Posting date (optional)", description:"Description",
   amount:"Amount", debit:"Debit / money out", credit:"Credit / money in",
-  currency:"Posted currency (optional)", account:"Statement account number (optional)"
+  balance:"Running balance (optional)", currency:"Posted currency (optional)", account:"Statement account number (optional)"
 };
 const roleGroups = [
   ["Required", ["date", "description"]],
   ["Required amount — signed or debit and credit", ["amount", "debit", "credit"]],
-  ["Optional", ["posted", "currency", "account"]]
+  ["Optional", ["posted", "currency", "account", "balance"]]
 ];
 const aliases = {
   date:["date","transaction date","effective date"], posted:["posting date","post date"], description:["description","memo"],
   amount:["amount","signed amount"], debit:["debit","withdrawal"], credit:["credit","deposit"],
-  currency:["currency","currency code"], account:["account number","statement account number"]
+  balance:["balance","running balance"], currency:["currency","currency code"], account:["account number","statement account number"]
 };
 function resetCsv() {
   clearComparison();
@@ -297,6 +299,13 @@ function updatePreview() {
     });
     report = preview(records,map,{start:start.value,end:end.value,format:byId("format").value === "custom" ? byId("custom-format").value : byId("format").value,
       number:choice.dataset.number,currency,reverse:byId("reverse").checked});
+    const candidate = closingCandidate(records, report.rows, map.balance);
+    report.candidate = candidate;
+    byId("closing-label").textContent = "Bank closing balance on " + end.value + " (" + currency + ")";
+    byId("closing").value = candidate?.date === end.value ? candidate.value : "";
+    byId("closing-help").textContent = (candidate ? "Last CSV balance " + candidate.value + " on " + candidate.date + ". "
+      : map.balance != null ? "Could not verify the CSV running balances. " : "") +
+      "Use the posted balance through the end date. Enter a signed number without currency symbols. Leave blank if unknown.";
     const errors = report.rows.filter(r => r.problems.length).length;
     const outside = report.rows.filter(r => r.outside).length;
     feedback.textContent = errors + " rows with errors · " + outside + " outside the audit period";
@@ -345,7 +354,8 @@ function updatePreview() {
   } catch (error) { report = null; result.hidden = true; feedback.textContent = ""; mappingError.textContent = error.message; }
 }
 
-byId("tolerance").addEventListener("input", () => {
+account.addEventListener("change", loadHistory);
+byId("compare").addEventListener("input", () => {
   clearComparison();
   if (report) renderPage();
 });
@@ -398,6 +408,9 @@ byId("compare").addEventListener("submit", async event => {
     possible.open = possibleList.childElementCount <= 10;
     possible.querySelector("summary").textContent = "Possible matches to review (" + possibleList.childElementCount + ")";
     prepareExport(bank, params, tolerance);
+    void verify(bank, comparison, {start:start.value, end:end.value, tolerance, currency,
+      closing:byId("closing").value || report.candidate?.value || null,
+      balanceDate:byId("closing").value ? end.value : report.candidate?.date || end.value}, () => version === comparisonVersion);
     renderPage();
   } catch (error) {
     if (version === comparisonVersion) message.textContent = "Comparison unavailable. " + error.message;
@@ -529,6 +542,7 @@ try {
     account.add(option);
   }
   next.disabled = !account.options.length;
+  loadHistory();
   if (next.disabled) status.textContent = "No accessible asset or liability accounts.";
 } catch (error) {
   status.textContent = error.message;

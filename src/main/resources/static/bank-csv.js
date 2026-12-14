@@ -135,3 +135,21 @@ export const errorExplanations = {
   "Invalid amount": "The amount must be numeric. Use a decimal point for fractional amounts.",
   "Invalid debit and credit": "Provide a debit or a credit. Use nonnegative values and leave the other field blank or zero."
 };
+
+// Only trust a running balance when the dates and every signed movement agree.
+export function closingCandidate(records, rows, column) {
+  if (column == null) return null;
+  try {
+    const points = rows.map((row, i) => ({...row, balance:records[i+1].fields[column]}))
+      .filter(row => !row.outside).map(row => ({...row, balance:amount(row.balance.trim())}));
+    if (!points.length || points.some(row => row.problems.length)) return null;
+    const consistent = list => list.every((row,i) => !i ||
+      (row.date >= list[i-1].date && list[i-1].balance + row.amount === row.balance));
+    const reverse = [...points].reverse();
+    const forwardOk = consistent(points), reverseOk = consistent(reverse);
+    if (!forwardOk && !reverseOk) return null;
+    if (forwardOk && reverseOk && points[0].balance !== points.at(-1).balance) return null;
+    const last = (forwardOk ? points : reverse).at(-1);
+    return {date:last.date, value:displayMoney(last.balance)};
+  } catch { return null; }
+}

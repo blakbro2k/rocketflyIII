@@ -27,6 +27,11 @@
       <button id="continue" disabled>Continue to bank CSV</button>
     </form>
     <p role="status" id="status"></p>
+    <p id="last-check"></p>
+    <details id="history" hidden><summary>Recent reconciliations</summary>
+      <p>Latest 10 comparisons for this account. To verify an import, compare the same statement again.</p>
+      <ol id="history-list"></ol>
+    </details>
     </section>
     <section id="upload" hidden aria-labelledby="upload-heading">
       <div class="audit-group">
@@ -66,8 +71,14 @@
         <form id="compare">
           <label>Posting tolerance (0–7 days) <input aria-describedby="tolerance-help" id="tolerance" type="number" min="0" max="7" step="1" value="2" required></label>
           <small id="tolerance-help">Look for Firefly entries this many days before or after the bank date. Use 0 for the same day.</small>
+          <label><span id="closing-label">Bank closing balance</span>
+            <input id="closing" type="text" pattern="-?[0-9]{1,34}([.][0-9]{1,8})?" placeholder="Optional" aria-describedby="closing-help">
+          </label>
+          <small id="closing-help"></small>
+          <p>Each comparison saves a summary locally for people with access to this account and reconciliation. Statement rows are not saved.</p>
           <button>Compare with Firefly</button>
         </form>
+        <div id="verification" hidden role="status"></div>
         <p role="status" id="comparison-status"></p>
         <p id="export-guide" hidden>Standard files skip repeated rows, confirmed Firefly III matches and possible matches. You can verify legitimate repeats separately. <a href="#export-panel">Review import files</a></p>
         <details id="possible-matches" hidden><summary></summary><p>These bank rows may already be in Firefly. Compare each row with the listed Firefly entry to see whether they are the same transaction.</p><ul></ul></details>

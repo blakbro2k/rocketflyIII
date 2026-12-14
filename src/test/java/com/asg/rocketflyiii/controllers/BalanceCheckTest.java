@@ -1,0 +1,28 @@
+package com.asg.rocketflyiii.controllers;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import java.math.BigDecimal;
+import org.junit.jupiter.api.Test;
+
+class BalanceCheckTest {
+    private final BigDecimal zero = BigDecimal.ZERO;
+
+    @Test
+    void allBankRowsMatchedButLedgerHasAnExtraWithdrawal() {
+        var check = new BalanceCheck(zero, zero, new BigDecimal("75.30"),
+                new BigDecimal("-24.80"), 0, 0, 1, false);
+        assertEquals(new BigDecimal("100.10"), BalanceCheck.difference(check.bankClose(), check.ledgerClose()));
+        assertEquals("Unreconciled", check.outcome());
+    }
+
+    @Test
+    void requireBothBalancesAndNoOutstandingEntries() {
+        assertEquals("Unreconciled", new BalanceCheck(zero,zero,zero,BigDecimal.ONE,0,0,0,false).outcome());
+        assertEquals("Unreconciled", new BalanceCheck(zero,BigDecimal.ONE,zero,zero,0,0,0,false).outcome());
+        assertEquals("Unreconciled", new BalanceCheck(zero,zero,zero,zero,1,0,1,false).outcome());
+        assertEquals("Needs review", new BalanceCheck(null,zero,null,zero,0,0,0,false).outcome());
+        assertEquals("Needs review", new BalanceCheck(zero,zero,zero,zero,0,1,0,false).outcome());
+        assertEquals("Needs review", new BalanceCheck(zero,zero,zero,zero,0,0,0,true).outcome());
+        assertEquals("Reconciled", new BalanceCheck(zero,zero,zero,zero,0,0,0,false).outcome());
+    }
+}

@@ -1,0 +1,138 @@
+package com.asg.rocketflyiii.controllers;
+
+import com.asg.rocketflyiii.access.AccessStore.Profile;
+import com.asg.rocketflyiii.access.WebAccess.Scope;
+import com.asg.rocketflyiii.firefly.api.FireflyClient;
+import com.asg.rocketflyiii.firefly.services.FireflyAccountService;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+public class ReconciliationHistory {
+    private static final String PATH = "/api/accounts/{id}/reconciliation/history";
+    private final JdbcClient db;
+    private final FireflyClient client;
+    private final FireflyAccountService accounts;
+
+    public ReconciliationHistory(JdbcClient db, FireflyClient client, FireflyAccountService accounts) {
+        this.db = db;
+        this.client = client;
+        this.accounts = accounts;
+    }
+
+    public record Row(LocalDate date, String amount, String description, String journal, boolean possible) {}
+    public record Audit(LocalDate start, LocalDate end, String currency, int tolerance, String closing, LocalDate balanceDate, List<Row> rows) {}
+    public record Summary(long checkedAt, LocalDate start, LocalDate end, String currency, int tolerance,
+            LocalDate balanceDate, int bankRows, int matched, int possible, int additional, String bankClose, String ledgerClose,
+            String bankOpen, String ledgerOpen, String outcome) {}
+    public record History(List<Summary> recent, Summary lastSuccess) {}
+
+    private List<Summary> summaries(long id, boolean success) {
+        String filter = success ? " AND outcome='Reconciled' ORDER BY run_id DESC LIMIT 1" : " ORDER BY run_id DESC LIMIT 10";
+        return db.sql("SELECT * FROM rf_reconciliation WHERE account_id=?" + filter).param(id)
+                .query((rs, i) -> new Summary(rs.getLong("checked_at"), rs.getDate("period_start").toLocalDate(),
+                    rs.getDate("period_end").toLocalDate(), rs.getString("currency"), rs.getInt("tolerance"),
+                    rs.getDate("balance_date").toLocalDate(), rs.getInt("bank_rows"), rs.getInt("matched"), rs.getInt("possible"), rs.getInt("additional"),
+                    rs.getString("bank_close"), rs.getString("ledger_close"), rs.getString("bank_open"),
+                    rs.getString("ledger_open"), rs.getString("outcome"))).list();
+    }
+
+    @GetMapping(PATH)
+    public History history(@PathVariable long id) {
+        return new History(summaries(id, false), summaries(id, true).stream().findFirst().orElse(null));
+    }
+
+    private static void require(boolean valid) {
+        if (!valid) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or stale comparison");
+    }
+
+    private static BigDecimal money(String value) {
+        require(value != null && value.matches("-?[0-9]{1,34}([.][0-9]{1,8})?"));
+        return new BigDecimal(value);
+    }
+
+    private BigDecimal balance(tools.jackson.databind.JsonNode account, LocalDate date, String currency) {
+        if (!currency.equals(account.path("currency_code").asText(""))
+                || !date.toString().equals(account.path("current_balance_date").asText("").split("T", 2)[0])) return null;
+        String value = account.path("current_balance").asText("");
+        return value.isBlank() ? null : money(value);
+    }
+
+    private static String normalize(String text) {
+        return text.strip().replaceAll("(?U)\\s+", " ").toLowerCase(Locale.ROOT);
+    }
+
+    public record Result(String outcome, String bankOpen, String ledgerOpen, String bankClose,
+            String ledgerClose, String difference, boolean noOpening, boolean boundary, int additional) {}
+
+    private static String plain(BigDecimal amount) {
+        return amount == null ? null : amount.toPlainString();
+    }
+
+    @PostMapping(PATH)
+    public Result verify(@PathVariable long id, @RequestAttribute Scope scope, @RequestAttribute Profile profile,
+            @RequestBody Audit audit) {
+        var start = audit.start();
+        var end = audit.end();
+        require(start != null && end != null && !end.isBefore(start) && audit.tolerance() >= 0
+                && audit.tolerance() <= 7 && audit.rows() != null && audit.rows().size() <= 10000
+                && audit.currency() != null && audit.currency().matches("[A-Z0-9]{1,16}"));
+        var asOf = audit.balanceDate() == null ? end : audit.balanceDate();
+        require(!asOf.isBefore(start) && !asOf.isAfter(end));
+        var ledger = accounts.ledger(id, start.minusDays(audit.tolerance()), end.plusDays(audit.tolerance()), scope);
+        var remaining = new HashMap<String, FireflyAccountService.LedgerEntry>();
+        for (var entry : ledger) {
+            require(audit.currency().equals(entry.currency()));
+            remaining.put(entry.journal(), entry);
+        }
+        int matched = 0, possible = 0;
+        boolean boundary = false;
+        var net = BigDecimal.ZERO;
+        for (var row : audit.rows()) {
+            require(row != null && row.date() != null && !row.date().isBefore(start) && !row.date().isAfter(asOf)
+                    && row.description() != null);
+            var amount = money(row.amount());
+            net = net.add(amount);
+            if (row.journal() == null) {
+                if (row.possible()) possible++;
+                continue;
+            }
+            var entry = remaining.remove(row.journal());
+            require(entry != null && !row.possible() && amount.compareTo(money(entry.amount())) == 0
+                    && normalize(row.description()).equals(normalize(entry.description())));
+            var date = LocalDate.parse(entry.date());
+            require(Math.abs(ChronoUnit.DAYS.between(row.date(), date)) <= audit.tolerance());
+            boundary |= date.isBefore(start) || date.isAfter(end);
+            matched++;
+        }
+        int additional = (int) remaining.values().stream().map(e -> LocalDate.parse(e.date()))
+                .filter(d -> !d.isBefore(start) && !d.isAfter(end)).count();
+        var close = audit.closing() == null ? null : money(audit.closing());
+        var open = close == null ? null : close.subtract(net);
+        var prior = start.minusDays(1);
+        var ledgerOpen = balance(client.getDatedAccount(id, prior), prior, audit.currency());
+        var last = client.getDatedAccount(id, asOf);
+        require(audit.currency().equals(last.path("currency_code").asText("")));
+        var ledgerClose = balance(last, asOf, audit.currency());
+        boolean noOpening = last.path("opening_balance_date").asText("").isBlank();
+        int missing = audit.rows().size() - matched - possible;
+        var check = new BalanceCheck(open, ledgerOpen, close, ledgerClose, missing, possible,
+                possible == 0 ? additional : 0, boundary || !asOf.equals(end));
+        String outcome = check.outcome();
+        db.sql("""
+                INSERT INTO rf_reconciliation (account_id, username, checked_at, period_start, period_end, balance_date,
+                    currency, tolerance, bank_rows, matched, possible, additional, bank_close, ledger_close,
+                    bank_open, ledger_open, outcome) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """).params(id, profile.username(), System.currentTimeMillis(), start, end, asOf, audit.currency(),
+                audit.tolerance(), audit.rows().size(), matched, possible, additional, close, ledgerClose,
+                open, ledgerOpen, outcome).update();
+        return new Result(outcome, plain(open), plain(ledgerOpen), plain(close), plain(ledgerClose),
+                plain(BalanceCheck.difference(close, ledgerClose)), noOpening, boundary, additional);
+    }
+}

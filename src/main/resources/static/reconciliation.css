@@ -136,3 +136,10 @@
 #verified-rows > div { padding: .75rem 0; border-bottom: 1px solid #ddd; overflow-wrap: anywhere; }
 .repeat-caution { padding: .75rem; background: #ffed99; color: #171717; border-radius: .35rem; }
 #export-panel [hidden] { display: none; }
+
+#compare #closing { width: 12rem; }
+#verification { margin-top: 1rem; padding: .8rem; border-radius: .4rem; line-height: 1.6; }
+#verification.verified { background: #dcf5e7; color: #105238; }
+#verification.pending { background: #ffed99; color: #171717; }
+#verification.discrepancy { background: #991b31; color: white; }
+#history-list li { margin-bottom: .75rem; }

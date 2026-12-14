@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseCsv, preview, displayMoney } from "../src/main/resources/static/bank-csv.js";
+import { parseCsv, preview, displayMoney, closingCandidate } from "../src/main/resources/static/bank-csv.js";
 
 const audit = {start:"2025-01-01",end:"2025-01-31",format:"MDY",number:"1234",currency:"USD"};
 const map = {date:0,description:1,amount:2};
@@ -43,4 +43,21 @@ test("custom numeric date formats preserve order and reject invalid dates", () =
   }
   assert.throws(()=>run("a,b,c",map,{...audit,format:"DD/DD/YYYY"}),/pattern/);
   assert.equal(run("a,b,c\n31.02.2025,x,2",map,{...audit,format:"DD.MM.YYYY"}).rows[0].problems.length,1);
+});
+
+test("Closing balance follows bank order in either direction including same-day rows", () => {
+  const lines = ["12/31/2024,Prior,1,100","1/1/2025,Store,-10,90","1/1/2025,Fee,-5,85","1/4/2025,Pay,20,105"];
+  for (const data of [lines,[...lines].reverse()]) {
+    const records = parseCsv("Date,Description,Amount,Balance\n" + data.join("\n"));
+    const {rows} = preview(records,map,audit);
+    assert.deepEqual(closingCandidate(records,rows,3),{date:"2025-01-04",value:"105.00"});
+    assert.equal(closingCandidate(records,rows,undefined),null);
+  }
+});
+
+test("Inconsistent or unavailable running balances require manual input", () => {
+  for (const value of ["99","", "bad"]) {
+    const records = parseCsv("date,memo,amount,balance\n1/1/2025,Store,-10,90\n1/2/2025,Fee,-5," + value);
+    assert.equal(closingCandidate(records,preview(records,map,audit).rows,3),null);
+  }
 });

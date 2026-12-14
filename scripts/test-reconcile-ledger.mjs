@@ -26,3 +26,13 @@ test("Competing matches stay ambiguous; wrong direction and currency remain unma
   assert.match(result.results.get(3),/Possible match/);
   assert.deepEqual(result.unmatched.map(e=>e.journal),["2","3"]);
 });
+
+test("A complete bank match still exposes an additional Firefly withdrawal", () => {
+  const bank = Array.from({length:697},(_,i)=>({...row(i+2), description:"Merchant " + i}));
+  const ledger = bank.map((r,i)=>({...r, journal:String(i+1)}));
+  ledger.push({...ledger[0],journal:"698",description:"Other payment"});
+  const result = reconcile(bank,ledger,day,day,2);
+  assert.equal(result.journals.size,697);
+  assert.equal(result.possibleLines.size,0);
+  assert.deepEqual(result.unmatched.map(e=>e.journal),["698"]);
+});
