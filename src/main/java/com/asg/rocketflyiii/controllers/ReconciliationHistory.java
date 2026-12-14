@@ -4,7 +4,9 @@ import com.asg.rocketflyiii.access.AccessStore.Profile;
 import com.asg.rocketflyiii.access.WebAccess.Scope;
 import com.asg.rocketflyiii.firefly.api.FireflyClient;
 import com.asg.rocketflyiii.firefly.services.FireflyAccountService;
+import com.asg.rocketflyiii.config.FireflyProperties;
 import java.math.BigDecimal;
+import java.net.URI;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -20,7 +22,24 @@ public class ReconciliationHistory {
     private final FireflyClient client;
     private final FireflyAccountService accounts;
 
-    public ReconciliationHistory(JdbcClient db, FireflyClient client, FireflyAccountService accounts) {
+    private final String fireflyUrl;
+
+    static String webUrl(String raw) {
+        if (raw == null) return null;
+        try {
+            var uri = URI.create(raw);
+            if (uri.getHost() != null && ("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()))
+                    && uri.getUserInfo() == null && uri.getQuery() == null && uri.getFragment() == null)
+                return raw.replaceAll("/+$", "");
+        } catch (IllegalArgumentException ignored) {
+            // The journal search remains available without a browser URL.
+        }
+        return null;
+    }
+
+    public ReconciliationHistory(JdbcClient db, FireflyClient client, FireflyAccountService accounts,
+            FireflyProperties properties) {
+        this.fireflyUrl = webUrl(properties.baseUrl());
         this.db = db;
         this.client = client;
         this.accounts = accounts;
@@ -72,7 +91,8 @@ public class ReconciliationHistory {
     }
 
     public record Result(String outcome, String bankOpen, String ledgerOpen, String bankClose,
-            String ledgerClose, String difference, boolean noOpening, boolean boundary, int additional) {}
+            String ledgerClose, String difference, boolean noOpening, boolean boundary, int additional,
+            String openingDate, String fireflyUrl, List<FireflyAccountService.LedgerEntry> ledger) {}
 
     private static String plain(BigDecimal amount) {
         return amount == null ? null : amount.toPlainString();
@@ -137,6 +157,7 @@ public class ReconciliationHistory {
                 audit.tolerance(), audit.rows().size(), matched, possible, additional, close, ledgerClose,
                 open, ledgerOpen, outcome).update();
         return new Result(outcome, plain(open), plain(ledgerOpen), plain(close), plain(ledgerClose),
-                plain(BalanceCheck.difference(close, ledgerClose)), noOpening, boundary, additional);
+                plain(BalanceCheck.difference(close, ledgerClose)), noOpening, boundary, additional,
+                last.path("opening_balance_date").asText(""), scope.admin() ? fireflyUrl : null, ledger);
     }
 }

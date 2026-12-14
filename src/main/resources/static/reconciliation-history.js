@@ -1,3 +1,4 @@
+import {renderFindings} from "./reconciliation-findings.js";
 import { api } from "./access-ui.js";
 
 const byId = id => document.getElementById(id);
@@ -74,16 +75,33 @@ export async function verify(bank, comparison, options, current) {
       item.textContent = text;
       panel.append(item);
     }
-    line("Closing balance on " + options.balanceDate + " · Bank " + money(check.bankClose) + " · Firefly " + money(check.ledgerClose));
-    if (check.difference != null) line("Difference (bank minus Firefly) · " + money(check.difference));
-    line("Opening balance · Bank (calculated) " + money(check.bankOpen) + " · Firefly " + money(check.ledgerOpen));
+    if (check.difference != null && Number(check.difference) !== 0) {
+      const direction = check.difference.startsWith("-") ? "higher" : "lower";
+      title.textContent = "Firefly is " + options.currency + " " + money(check.difference.replace(/^-/, "")) +
+        " " + direction + " than the bank on " + options.balanceDate;
+    }
+    const balances = document.createElement("div");
+    balances.className = "balance-grid";
+    for (const text of ["Balance", "Bank", "Firefly", "Opening¹", money(check.bankOpen), money(check.ledgerOpen),
+      "Closing " + options.balanceDate, money(check.bankClose), money(check.ledgerClose)]) {
+      const cell = document.createElement("span");
+      cell.textContent = text;
+      balances.append(cell);
+    }
+    panel.append(balances);
+    line("¹ Bank opening balance is calculated from the closing balance and CSV activity.");
     if (check.noOpening) line("No Firefly opening balance entry found. Check the starting balance.");
     if (options.balanceDate !== options.end) line("The CSV balance is from an earlier date. Enter the posted bank balance for " + options.end + " to verify the full period.");
     if (check.bankClose == null) line("Confirm the bank closing balance and compare again to verify this period.");
     if (check.ledgerOpen == null || check.ledgerClose == null) line("Firefly could not provide both dated balances in this currency.");
     if (check.boundary) line("Some matches fall outside this period. Review the posting dates.");
-    if (check.additional) line("Review Firefly entries without a confirmed bank match below.");
     loadHistory();
+    try {
+      renderFindings(byId("findings"),bank,check,options);
+    } catch {
+      byId("findings").hidden = true;
+      line("Detailed findings unavailable. Review the individual entries below.");
+    }
   } catch (error) {
     if (current()) panel.textContent = verificationError(error);
   }

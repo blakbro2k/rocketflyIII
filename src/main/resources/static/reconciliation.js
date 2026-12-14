@@ -59,6 +59,8 @@ function clearComparison() {
   comparison = null;
   byId("account-warning").hidden = true;
   byId("verification").hidden = true;
+  byId("findings").hidden = true;
+  byId("findings").replaceChildren();
   byId("export-panel").hidden = true;
   byId("export-guide").hidden = true;
   byId("verified-rows").replaceChildren();

@@ -57,7 +57,7 @@ function dateReader(format) {
 }
 
 const unit = 100000000n;
-function amount(raw) {
+export function amount(raw) {
   const match = /^([+-]?)(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d{1,8}))?$/.exec(raw);
   if (!match || raw.length > 48) throw Error("Invalid amount (use a decimal point)");
   return (match[1] === "-" ? -1n : 1n) *

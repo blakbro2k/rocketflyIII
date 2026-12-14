@@ -144,3 +144,9 @@
 #verification.discrepancy { background: #991b31; color: white; }
 #history-list li { margin-bottom: .75rem; }
 #account-warning { background: #ffed99; color: #171717; padding: .8rem; margin-top: 1rem; border-radius: .4rem; line-height: 1.5; }
+#findings { margin-block: 1rem; overflow-wrap: anywhere; }
+#findings details { padding: .6rem; margin-bottom: .6rem; border: 1px solid #bab6d0; border-radius: .4rem; }
+#findings p { margin-block: .6rem; }
+.balance-grid { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: .25rem; margin-block: .6rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.balance-grid span:nth-child(-n+3) { font-weight: bold; }
+.balance-grid span:not(:nth-child(3n+1)) { text-align: right; }
