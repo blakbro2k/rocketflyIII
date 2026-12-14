@@ -94,6 +94,7 @@ details p { color: #515575; padding-inline: .5rem; }
 .nav-table-row td { height: 44px; }
 .nav-table-row:hover, .nav-table-row:focus-within { background: #f2edff; }
 .nav-row-link { display: flex; align-items: center; justify-content: space-between; gap: .65rem; }
+#groups .nav-row-link { justify-content: flex-start; }
 .nav-row-link::after { content: ""; position: absolute; inset: 0; }
 .nav-row-link:focus-visible::after { outline: 3px solid #8055cd; outline-offset: -3px; }
 .budget-figure { margin: .8rem 0; display: grid; gap: .6rem; font-size: .9rem; }
