@@ -11,6 +11,7 @@ These are tentative planning windows. Each phase depends on the checks below. La
 | Dec 2026 – Q1 2027 | Account reconciliation | Find missing transactions, prepare an import and verify its results. |
 | Q1 2027, after verification | Production rollout | Restore a verified ledger and use it for daily household budgeting. |
 | Q2 2027 | Subscription discovery | Find recurring charges and see the payments behind each suggestion. |
+| Q2 2027 start | Transaction Automation | Preview how one merchant rule could handle several assignments. |
 | Q3 2027 | Spending and income patterns | Compare spending with recent history and identify upcoming commitments. |
 | Q4 2027 | Payday View | Estimate what remains available through the next payday. |
 | 2028 onward | Piggy Banks and savings recommendations | Compare possible contributions across eligible accounts and savings goals. |
@@ -38,13 +39,23 @@ Start with six months of authorized payment history. Look for monthly charges fr
 
 [Subscription suggestions](https://github.com/blakbro2k/rocketflyIII/issues/53)
 
-## 4. Explore spending and Payday View
+## 4. Transaction Automation
+
+Start the [internal Rule Manager](https://github.com/blakbro2k/rocketflyIII/issues/85) alongside subscription discovery. Keep discovery read-only. Show suggestions where people already review transactions and subscriptions. A separate rule editor is out of scope for this phase.
+
+For example, a household could review a streaming charge once, link it to an existing subscription, assign a category and budget, and add a recurring tag. Show which payments would match, flag conflicts with current rules and let users edit or dismiss suggestions individually or in bulk.
+
+After the shared preview is ready, add [category suggestions](https://github.com/blakbro2k/rocketflyIII/issues/86), [subscription matching](https://github.com/blakbro2k/rocketflyIII/issues/87) and [budget and tag assignments](https://github.com/blakbro2k/rocketflyIII/issues/88). Limit every preview to authorized data.
+
+Writing rules requires a separate access design and explicit System Admin approval. Firefly III would store and execute approved rules for future transactions. Applying rules to historical transactions would require separate approval. No write rollout date is set.
+
+## 5. Explore spending and Payday View
 
 - **Spending review.** Compare six-month category averages with current budgets. Show which merchants or price changes explain an increase and estimate the effect of a proposed reduction.
 - **Recurring income and bills.** Identify pay schedules and upcoming obligations across permitted accounts. Test irregular pay dates, multiple earners and transfers between household accounts.
 - **Payday View.** Show how balances, upcoming payments, remaining spending allocations and user-defined reserves affect the amount available before payday. Count each obligation once. Show the assumptions and withhold an estimate when critical history is missing.
 
-## 5. Explore Piggy Bank funding
+## 6. Explore Piggy Bank funding
 
 Start by displaying Firefly III Piggy Bank targets, progress and existing commitments. Then suggest a contribution and a funding account, showing the reserve and expected balance after each proposed allocation. A household saving for a renovation should be able to see why one account has room to contribute while another needs its full balance for bills.
 
