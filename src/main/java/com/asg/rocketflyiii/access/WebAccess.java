@@ -32,6 +32,8 @@ public class WebAccess implements WebMvcConfigurer, HandlerInterceptor {
                         a ->
                                 a.requestMatchers(
                                                 "/setup.html",
+                                                "/recover.html", "/password.js",
+                                                "/api/recovery/available", "/api/recovery/request", "/api/recovery/finish",
                                                 "/setup.js",
                                                 "/accounts.css",
                                                 "/rocket-mark.svg",
@@ -55,7 +57,10 @@ public class WebAccess implements WebMvcConfigurer, HandlerInterceptor {
                                                                         ? "/setup.html"
                                                                         : "/login"));
                                         }))
-                .formLogin(f -> f.loginPage("/login").defaultSuccessUrl("/", true).permitAll())
+                .formLogin(f -> f.loginPage("/login").successHandler((req, res, auth) -> {
+                    var profile = store.profile(auth.getName());
+                    res.sendRedirect(req.getContextPath() + (profile.changeRequired() ? "/password.html" : "/"));
+                }).permitAll())
                 .logout(l -> l.logoutSuccessUrl("/login"))
                 .build();
     }
@@ -91,7 +96,7 @@ public class WebAccess implements WebMvcConfigurer, HandlerInterceptor {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(this)
                 .addPathPatterns("/api/**", "/roles.html", "/profiles.html", "/system.html")
-                .excludePathPatterns("/api/setup", "/api/csrf");
+                .excludePathPatterns("/api/setup", "/api/csrf", "/api/recovery/available", "/api/recovery/request", "/api/recovery/finish");
     }
 
     @Override
@@ -117,6 +122,11 @@ public class WebAccess implements WebMvcConfigurer, HandlerInterceptor {
         req.setAttribute("profile", profile);
         String pattern =
                 String.valueOf(req.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
+        if (pattern.equals("/api/me/password")) return true;
+        if (profile.changeRequired()) {
+            res.sendError(403);
+            return false;
+        }
         if (profile.admin()
                 || (pattern.equals("/api/utilities/transfers") && scope.canDetectTransfers())
                 || Set.of("/api/me", "/api/me/reconciliation", "/api/me/currency-display", "/api/accounts", "/api/budgets",

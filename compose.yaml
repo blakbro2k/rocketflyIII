@@ -2,6 +2,12 @@ services:
   rocketflyiii:
     build: .
     environment:
+      RF_MAIL_HOST: ${RF_MAIL_HOST:-}
+      RF_MAIL_PORT: ${RF_MAIL_PORT:-587}
+      RF_MAIL_USER: ${RF_MAIL_USER:-}
+      RF_MAIL_PASSWORD: ${RF_MAIL_PASSWORD:-}
+      RF_MAIL_FROM: ${RF_MAIL_FROM:-}
+      RF_PUBLIC_URL: ${RF_PUBLIC_URL:-}
       FIREFLY_BASE_URL: ${FIREFLY_BASE_URL:?Set FIREFLY_BASE_URL}
       FIREFLY_API_TOKEN: ${FIREFLY_API_TOKEN:?Set FIREFLY_API_TOKEN}
     volumes:

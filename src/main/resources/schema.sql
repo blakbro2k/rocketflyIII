@@ -22,3 +22,17 @@ CREATE TABLE IF NOT EXISTS rf_currency_symbol (
     code VARCHAR(3) PRIMARY KEY,
     symbol VARCHAR(16) NOT NULL
 );
+
+-- Older databases have no creation order. Protect all existing administrators on upgrade.
+ALTER TABLE rf_profile ADD COLUMN IF NOT EXISTS root_admin BOOLEAN;
+UPDATE rf_profile SET root_admin = (role_id = 1 AND active) WHERE root_admin IS NULL;
+ALTER TABLE rf_profile ALTER COLUMN root_admin SET DEFAULT FALSE;
+ALTER TABLE rf_profile ADD COLUMN IF NOT EXISTS change_required BOOLEAN DEFAULT FALSE NOT NULL;
+ALTER TABLE rf_profile ADD COLUMN IF NOT EXISTS temporary_until BIGINT DEFAULT 0 NOT NULL;
+ALTER TABLE rf_profile ADD COLUMN IF NOT EXISTS recovery_email VARCHAR(254);
+CREATE TABLE IF NOT EXISTS rf_recovery (
+    username VARCHAR(64) PRIMARY KEY REFERENCES rf_profile(username) ON DELETE CASCADE,
+    digest VARCHAR(64) UNIQUE NOT NULL,
+    version BIGINT NOT NULL,
+    expires BIGINT NOT NULL
+);

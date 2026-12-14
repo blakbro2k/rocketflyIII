@@ -1,3 +1,4 @@
+import { managePassword } from "./profile-password.js";
 import { api, option, perform } from "./access-ui.js";
 const add = document.querySelector("#add");
 async function load() {
@@ -42,7 +43,14 @@ async function load() {
         document.querySelector("#feedback").textContent = "Saved changes for " + user.username + ".";
       });
     };
+    if (user.rootAdmin) {
+      select.disabled = status.disabled = save.disabled = true;
+      name.append(" · Protected administrator");
+    }
     list.append(row);
+    if (user.active && !user.rootAdmin && user.username !== me.username) {
+      list.append(managePassword(user.username));
+    }
   }
 }
 add.onsubmit = event => {

@@ -11,7 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AccessStore implements UserDetailsService {
-    public record Profile(String username, long roleId, String roleName, long version, boolean active) {
+    public record Profile(String username, long roleId, String roleName, long version, boolean active, boolean rootAdmin, boolean changeRequired) {
         public boolean admin() {
             return roleId == 1;
         }
@@ -52,7 +52,8 @@ public class AccessStore implements UserDetailsService {
                 .query(
                         (r, n) ->
                                 User.withUsername(r.getString("username"))
-                                        .disabled(!r.getBoolean("active"))
+                                        .disabled(!r.getBoolean("active") || (r.getBoolean("change_required")
+                                                && r.getLong("temporary_until") <= System.currentTimeMillis()))
                                         .password(r.getString("password_hash"))
                                         .authorities("version:" + r.getLong("credential_version"))
                                         .build())
@@ -66,14 +67,14 @@ public class AccessStore implements UserDetailsService {
 
     public List<Profile> profiles() {
         return db.sql(
-                        "select p.username, p.role_id, r.name role_name, p.credential_version version, p.active from rf_profile p join rf_role r on r.id=p.role_id order by p.username")
+                        "select p.username, p.role_id, r.name role_name, p.credential_version version, p.active, p.root_admin, p.change_required from rf_profile p join rf_role r on r.id=p.role_id order by p.username")
                 .query(Profile.class)
                 .list();
     }
 
     public Profile profile(String username) {
         return db.sql(
-                        "select p.username, p.role_id, r.name role_name, p.credential_version version, p.active from rf_profile p join rf_role r on r.id=p.role_id where p.username=?")
+                        "select p.username, p.role_id, r.name role_name, p.credential_version version, p.active, p.root_admin, p.change_required from rf_profile p join rf_role r on r.id=p.role_id where p.username=?")
                 .param(username)
                 .query(Profile.class)
                 .optional()
@@ -95,7 +96,11 @@ public class AccessStore implements UserDetailsService {
                 .list();
     }
 
-    private String hash(String password) {
+    String hash(String password) {
+        return encodePassword(encoder, password);
+    }
+
+    static String encodePassword(PasswordEncoder encoder, String password) {
         if (password == null
                 || password.length() < 12
                 || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72)
@@ -121,6 +126,7 @@ public class AccessStore implements UserDetailsService {
         lockAdmin();
         var user = profile(username);
         boolean enabled = active == null ? user.active() : active;
+        if (user.rootAdmin() && (role != 1 || !enabled)) throw bad("Keep the original administrator active.");
         if (user.admin()
                 && user.active()
                 && (role != 1 || !enabled)
@@ -129,7 +135,7 @@ public class AccessStore implements UserDetailsService {
                                 .single()
                         == 1) throw bad("Keep at least one System Admin.");
         db.sql("update rf_profile set role_id=?, active=?, credential_version=credential_version+? where username=?")
-                .params(role, enabled, enabled == user.active() ? 0 : 1, username)
+                .params(role, enabled, enabled == user.active() && role == user.roleId() ? 0 : 1, username)
                 .update();
     }
 
@@ -140,12 +146,9 @@ public class AccessStore implements UserDetailsService {
     @Transactional
     public void bootstrap(String username, String password) {
         lockAdmin();
-        if (needsSetup()) create(username, password, 1);
-        else if (db.sql(
-                                "update rf_profile set password_hash=?, credential_version=credential_version+1 where username=? and role_id=1")
-                        .params(hash(password), normalize(username))
-                        .update()
-                != 1) throw bad("Enter an existing System Admin username.");
+        if (!needsSetup()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        create(username, password, 1);
+        db.sql("update rf_profile set root_admin=true where username=?").param(normalize(username)).update();
     }
 
     @Transactional

@@ -9,6 +9,17 @@ import org.springframework.web.util.HtmlUtils;
 
 @RestController
 public class LoginController {
+    private final ProfileMail mail;
+
+    public LoginController(ProfileMail mail) {
+        this.mail = mail;
+    }
+
+    @GetMapping("/api/recovery/available")
+    public boolean available() {
+        return mail.enabled();
+    }
+
     @GetMapping(value = "/login", produces = MediaType.TEXT_HTML_VALUE)
     public String login(CsrfToken csrf, @RequestParam(required = false) String error) {
         return """
@@ -22,10 +33,12 @@ public class LoginController {
                 <input type="hidden" name="%s" value="%s">
                 <label>Username <input name="username" autocomplete="username" required></label>
                 <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
-                <button>Sign in</button></form></main></body></html>
+                <button>Sign in</button></form>%s</main></body></html>
                 """.formatted(
                 error == null ? "" : "<p role=\"alert\">Unable to sign in with these credentials.</p>",
                 HtmlUtils.htmlEscape(csrf.getParameterName()),
-                HtmlUtils.htmlEscape(csrf.getToken()));
+                HtmlUtils.htmlEscape(csrf.getToken()),
+                mail.enabled() ? "<a href='recover.html'>Forgot password?</a>"
+                        : "<p>Forgot password? Please contact your administrator.</p>");
     }
 }
