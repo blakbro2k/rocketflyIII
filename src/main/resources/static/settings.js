@@ -48,7 +48,13 @@ signOut.onsubmit = async event => {
     message.textContent = error.message;
   }
 };
-links.append(link("Change password", "/password.html"), link("Display", "/display.html"), signOut);
+const accounts = document.createElement("details");
+accounts.className = "personal-settings";
+const summary = document.createElement("summary");
+summary.className = "nav-link settings-link";
+summary.textContent = "Accounts";
+accounts.append(summary, link("Password", "/password.html"), link("Display", "/display.html"));
+links.append(accounts, signOut);
 drawer.append(links);
 const version = document.createElement("footer");
 version.className = "settings-version";

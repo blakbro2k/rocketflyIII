@@ -234,3 +234,14 @@ a { color: #493285; }
 .access-page h2 { font-size: 1.3rem; margin-top: 1.4rem; }
 .access-page input, .access-page select { border: 1px solid #a9a2bb; border-radius: .35rem; background: white; color: #101e40; }
 .access-page form button[type="submit"], .access-page form button:not([type]) { background: #493285; color: white; }
+
+#settings .personal-settings { border: 0; }
+.personal-settings summary { font-size: inherit; }
+.personal-settings summary::after { content: "›"; font-size: 1.35rem; }
+.personal-settings[open] summary::after { transform: rotate(90deg); }
+.personal-settings a { margin: .4rem 0 0 1rem; }
+#system-accounts > label { max-width: 32rem; margin-bottom: 1rem; }
+#reset-account { min-width: 0; }
+#reset-editor details { border: 0; margin-bottom: 1rem; }
+.reset-toggle { display: inline-block; background: #493285; color: white; border-radius: .35rem; padding: .7rem 1rem; font-size: 1rem; }
+.reset-toggle::-webkit-details-marker { display: none; }

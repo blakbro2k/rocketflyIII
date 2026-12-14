@@ -1,6 +1,6 @@
 import { api } from "./access-ui.js";
 
-export function managePassword(username) {
+export function managePassword(username, { resetOnly = false } = {}) {
   const panel = document.createElement("details");
   panel.innerHTML = `
     <summary>Manage password and recovery</summary>
@@ -23,6 +23,14 @@ export function managePassword(username) {
   const fields = form.elements;
   const output = panel.querySelector("output");
   const submit = panel.querySelector("button");
+  if (resetOnly) {
+    const toggle = panel.querySelector("summary");
+    toggle.textContent = "Reset password";
+    toggle.className = "reset-toggle";
+    fields.actionType.replaceChildren(new Option("Save password", "password", true, true));
+    fields.actionType.parentElement.hidden = true;
+    fields.password.parentElement.firstChild.textContent = "New password (at least 12 characters)";
+  }
   function update() {
     output.textContent = "";
     for (const name of ["password", "confirm", "email"]) {
