@@ -152,7 +152,6 @@
 .balance-grid span:not(:nth-child(3n+1)) { text-align: right; }
 #findings button, #findings > a, #opening-check button { margin: .45rem .6rem .45rem 0; }
 #opening-check { background: #fff4ce; padding: 1rem; border-radius: .45rem; }
-#selection-preview { font-weight: 600; }
 #findings small { display: block; overflow-wrap: anywhere; }
 #findings td:first-child { overflow-wrap: anywhere; }
 #date-advice { padding: .8rem; background: #efebfa; border-radius: .4rem; margin-block: .75rem; }
@@ -166,4 +165,25 @@
   .pager button { padding-inline: .4rem; }
   #page-jump { gap: .25rem; }
   #page-jump #page { width: 3.5rem; }
+}
+
+#target-balance, #export-panel {
+  padding: clamp(.75rem, 2vw, 1.25rem);
+  margin-block: 1rem;
+  background: #f7f6fc;
+  border: 1px solid #ddd6f1;
+  border-radius: .65rem;
+}
+#target-balance p, #export-panel p { margin-block: .5rem; }
+#target-balance summary, #export-panel summary, #verification summary { cursor: pointer; padding-block: .6rem; }
+#target-balance input { max-width: 100%; }
+#guide-steps [aria-current] { color: #493285; font-weight: 700; }
+#export-panel button { margin-block: .35rem; }
+#guide-continue, #guide-next, #export-again { background: #493285; color: white; }
+#export-rows { max-height: 22rem; overflow: auto; }
+#verification summary { color: inherit; }
+#export-panel h3 { scroll-margin-top: 1rem; }
+@media (max-width: 43.99rem) {
+  #export-panel button, #target-balance button { width: 100%; white-space: normal; }
+  #export-panel .check-row { overflow-wrap: anywhere; }
 }

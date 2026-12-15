@@ -1,3 +1,4 @@
+import {guideStatus} from "./reconciliation-guide.js";
 import {renderFindings} from "./reconciliation-findings.js";
 import { api } from "./access-ui.js";
 
@@ -77,12 +78,10 @@ export async function verify(bank, comparison, options, current, selection) {
       item.textContent = text;
       panel.append(item);
     }
-    if (check.difference != null && Number(check.difference) !== 0) {
-      title.textContent = "Rocketfly III found a balance mismatch of " + options.currency + " " +
-        money(check.difference.replace(/^-/, "")) + " on " + options.balanceDate + ".";
-      line("The Firefly account balance is " + (check.difference.startsWith("-") ? "higher" : "lower") +
-        " than the bank balance.");
-    }
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Audit details";
+    details.append(summary);
     const balances = document.createElement("div");
     balances.className = "balance-grid";
     for (const text of ["Balance", "Bank balance", "Firefly account balance", "Opening", check.bankOpen == null ? "Unavailable" : money(check.bankOpen) + " (calculated)", money(check.ledgerOpen),
@@ -91,14 +90,18 @@ export async function verify(bank, comparison, options, current, selection) {
       cell.textContent = text;
       balances.append(cell);
     }
-    panel.append(balances);
+    details.append(balances);
+    const counts = document.createElement("p");
+    counts.textContent = byId("comparison-status").textContent;
+    details.append(counts);
+    byId("comparison-status").textContent = "";
+    panel.append(details);
     if (matched) {
       line(bank.length + " bank transactions matched. Nothing to import.");
       byId("comparison-status").textContent = "";
       if (options.balanceDate !== options.end) {
         const info = document.createElement("small");
-        info.textContent = "Later dates are unverified. To check through " + options.end +
-          ", upload an updated CSV or enter that day’s posted balance above and compare again.";
+        info.textContent = "Later dates remain unverified.";
         panel.append(info);
       }
       loadHistory();
@@ -108,10 +111,29 @@ export async function verify(bank, comparison, options, current, selection) {
     if (check.ledgerOpen == null || check.ledgerClose == null) line("Firefly could not provide both dated balances in this currency.");
     loadHistory();
     try {
-      renderFindings(byId("findings"),bank,check,options,selection,comparison);
+      const f = renderFindings(byId("findings"),bank,check,options,selection,comparison);
+      if (!f) return;
+      panel.className = guideStatus(check,f);
+      if ((f.opening || f.extra.length || f.residual) && check.difference != null && Number(check.difference) !== 0) {
+        title.textContent = "Firefly III is " + options.currency + " " + money(check.difference.replace(/^-/, "")) +
+          (check.difference.startsWith("-") ? " above" : " below") + " your bank balance on " + options.balanceDate + ".";
+      } else {
+        title.textContent = "Review required";
+      }
+      if (f.missing.length) {
+        const missing = "Firefly III is missing " + f.missing.length +
+          (f.missing.length === 1 ? " transaction." : " transactions.");
+        if (panel.className === "pending" && !f.possible && !f.boundary && !f.opening && !f.extra.length) title.textContent = missing;
+        else line(missing);
+      }
+      if (f.possible) line(f.possible + " possible matches need review.");
+      if (f.extra.length) line("Firefly transactions without a CSV match · " + f.extra.length);
+      if (check.bankClose == null) line("Transactions only. No bank balance was verified.");
+      panel.append(details);
       if (comparison.unmatched.length <= 10) byId("ledger-only").hidden = true;
     } catch {
       byId("findings").hidden = true;
+      byId("export-panel").hidden = true;
       line("Detailed findings unavailable. Review the individual entries below.");
     }
   } catch (error) {

@@ -112,7 +112,7 @@ export function renderFindings(root,bank,check,options,selection,comparison) {
       const cell = add(tr,"td","");
       cell.setAttribute("data-label","Firefly transaction");
       transaction(cell,e);
-      if (e.date !== entry.date) add(cell,"small",e.date);
+      add(cell,"small",e.date);
       add(tr,"td",status).setAttribute("data-label","Bank CSV");
     }
     for (const match of related) row(match.entry,"Found");
@@ -124,32 +124,33 @@ export function renderFindings(root,bank,check,options,selection,comparison) {
       f.missing.some(row => comparison.possibleLines.has(row.line))) {
     note("Firefly entries changed. Compare again before preparing files.");
     document.getElementById("export-panel").hidden = true;
-    document.getElementById("export-guide").hidden = true;
+
     button(root,"Compare again",() => document.getElementById("compare").requestSubmit());
     return;
   }
 
-  add(root,"h3",f.missing.length ? "Before you import" : "Transaction review");
-  const preview = note("");
-  preview.setAttribute("role","status");
-  const after = note("");
-  const copy = document.getElementById("selection-preview");
-  selection.notify = () => {
-    const p = projectImport(check,selection);
-    preview.textContent = !f.missing.length
-      ? f.possible ? "No confirmed missing rows to import." : "All " + bank.length + " CSV rows in this period matched. Nothing to import."
-      : selection.count + " of " + f.missing.length + " missing rows selected · Net change " +
-        money(selection.net) + (selection.approved ? " (includes verified repeats)" : "");
-    after.textContent = p && f.missing.length ? "Estimated Firefly balance on " + options.balanceDate + " · " + money(p.close) +
-      (p.gap === 0n ? ". Balances would match. Verify after any changes." :
-        ". Firefly would still be " + money(p.gap < 0n ? -p.gap : p.gap) +
-        (p.gap > 0n ? " below" : " above") + " the bank.") : "";
-    if (p && f.missing.length && p.gap && selection.count < f.missing.length && f.missingNet != null) {
-      after.textContent += " Unselected rows total " + money(f.missingNet - selection.net) + ".";
-    }
-    copy.textContent = preview.textContent + " " + after.textContent;
-  };
-  selection.notify();
+  selection.showGuide?.();
+  if (f.missing.length) {
+    const projection = note("");
+    projection.setAttribute("role","status");
+    selection.notify = () => {
+      const p = projectImport(check,selection);
+      const change = "Selected transactions · " + money(selection.net) + ". ";
+      if (!selection.count) {
+        projection.textContent = "No transactions selected." + (p && p.gap ? " Firefly remains " + money(p.gap < 0n ? -p.gap : p.gap) + (p.gap > 0n ? " below" : " above") + " the bank." : "");
+      } else if (!p) {
+        projection.textContent = change + "A posted bank balance is needed to verify the result.";
+      } else if (p.gap === 0n) {
+        projection.textContent = "After importing the selected transactions, Firefly III is expected to match your bank balance of " +
+          money(p.close) + " on " + options.balanceDate + ".";
+      } else {
+        projection.textContent = change + "Expected balance after import · " + money(p.close) +
+          ". Firefly would still be " + money(p.gap < 0n ? -p.gap : p.gap) +
+          (p.gap > 0n ? " below" : " above") + " the bank.";
+      }
+    };
+    selection.notify();
+  }
   if (f.opening) {
     add(root,"h4","Review your opening balance");
     note("Your Firefly III starting balance is " + money(f.opening < 0n ? -f.opening : f.opening) +
@@ -189,15 +190,8 @@ export function renderFindings(root,bank,check,options,selection,comparison) {
   if (ordered.length) note("Check your bank statement. Correct any errors in Firefly III or upload an updated bank CSV, then compare again.");
   if (f.residual) note("Compare a shorter period" + (f.first ? " around " + f.first : "") +
     " to investigate the unexplained difference of " + money(f.residual) + ".");
-  if (check.bankClose == null || options.balanceDate !== options.end) {
-    note("To verify through " + options.end + ", enter that day’s posted bank balance, excluding pending transactions.");
-    button(root,"Enter posted balance",() => document.getElementById("closing").focus());
-  }
-  if (f.missing.length) {
-    const link = add(root,"a","Review selected rows");
-    link.href = "#export-panel";
-  }
-  button(root,"Compare again",() => document.getElementById("compare").requestSubmit());
+  if (!f.missing.length) button(root,"Compare again",() => document.getElementById("compare").requestSubmit());
+  return f;
 }
 
 export function projectImport(check,selection) {

@@ -91,7 +91,8 @@ test("Guided findings explain the gap and update when an import row is deselecte
   const selection = {count:1,net:1000000000n};
   renderFindings(createElement(),bank,{...check,fireflyUrl:"https://example.org",ledger:[{...pair[0],groupId:"42"},pair[1]],ledgerClose:"40",bankClose:"80",difference:"40"},
     {...options,currency:"USD"},selection,{journals:new Map([[2,"1"]]),possibleLines:new Set()});
-  assert.match(copy.textContent,/30.00 below/);
+  const projection = nodes.find(n=>n.textContent?.includes("30.00 below"));
+  assert.ok(projection);
   assert.ok(nodes.some(n=>n.textContent?.startsWith("Transaction to review")));
   assert.ok(nodes.some(n=>n.textContent?.includes("Only one matched your bank CSV")));
   assert.deepEqual(nodes.filter(n=>["Found","Not found"].includes(n.textContent)).map(n=>n.textContent),["Found","Not found"]);
@@ -99,12 +100,12 @@ test("Guided findings explain the gap and update when an import row is deselecte
   assert.equal(link.href,"https://example.org/transactions/show/42");
   assert.equal(link.target,"_blank");
   assert.ok(nodes.some(n=>n.textContent?.includes("journal_id:2")));
-  assert.ok(nodes.some(n=>n.textContent==="Compare again"));
+  assert.ok(!nodes.some(n=>n.textContent==="Compare again"));
   assert.ok(!nodes.some(n=>/duplicate loan|entire difference|Show calculation|^One transaction$|^Two transactions$|How many/i.test(n.textContent)));
   selection.count=0;
   selection.net=0n;
   selection.notify();
-  assert.match(copy.textContent,/40.00 below/);
+  assert.match(projection.textContent,/40.00 below/);
 });
 
 test("A similar credit outside tolerance is evidence only and stays unmatched", () => {
