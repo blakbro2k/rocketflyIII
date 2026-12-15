@@ -601,6 +601,8 @@ function prepareExport(bank, params, tolerance) {
       " missing repeats selected · Net change " + account.selectedOptions[0].dataset.currency + " " + displayMoney(net);
     selection.count = approved.size + selected.size;
     selection.net = [...selected].reduce((total,row) => total + row.amount,net);
+    selection.netThrough = cutoff => [...selected, ...approved]
+      .filter(row => row.date <= cutoff).reduce((total,row) => total + row.amount,0n);
     selection.approved = approved.size;
     selection.notify?.();
     guide?.reset();
