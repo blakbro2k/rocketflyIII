@@ -41,8 +41,8 @@ public class FireflyAccountService {
         return FireflyPage.collect(page -> client.getAccountsPage(type, page));
     }
 
-    public void requireAuditableAccount(long id, LocalDate date) {
-        auditableAccount(id, date);
+    public String openingDate(long id, LocalDate date) {
+        return auditableAccount(id, date).path("opening_balance_date").asText("");
     }
 
     private JsonNode auditableAccount(long id, LocalDate date) {

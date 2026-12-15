@@ -27,6 +27,16 @@
       <button id="continue" disabled>Continue to bank CSV</button>
     </form>
     <p role="status" id="status"></p>
+    <section id="opening-check" hidden>
+      <strong>No opening balance found in Firefly III</strong>
+      <p>Did this account start at zero, and does your history include every transaction since it opened?</p>
+      <button id="zero-start" type="button">Yes, continue</button>
+      <button id="existing-start" type="button">No, help me set it up</button>
+      <div id="opening-help" hidden>
+        <p>Check the bank balance just before your earliest recorded activity. Review earlier transactions in Firefly III so you don’t count them twice. Set the confirmed opening balance and date in the account settings, then return here.</p>
+        <button id="retry-opening" type="button">Check again</button>
+      </div>
+    </section>
     <p id="last-check"></p>
     <details id="history" hidden><summary>Recent reconciliations</summary>
       <p>Latest 10 comparisons for this account. To verify an import, compare the same statement again.</p>
@@ -92,7 +102,8 @@
         <table><thead><tr><th>Source line</th><th>Date</th><th>Posting date</th><th>Description</th><th>Signed amount</th><th>Review</th></tr></thead><tbody id="rows"></tbody></table>
         <div class="pager"><button type="button" id="previous">Previous</button> <span id="page"></span> <button type="button" id="following">Next</button></div>
         <section id="export-panel" hidden>
-          <h3>Standard import</h3>
+          <h3>Import selection</h3>
+          <p id="selection-preview" role="status"></p>
           <p>Only selected missing transactions are included. Rocketfly III skips repeated rows, Firefly III matches and possible matches. Downloading files does not change Firefly III.</p>
           <p id="export-count"></p>
           <details id="export-review"><summary>Review selected rows</summary><div id="export-rows"></div></details>

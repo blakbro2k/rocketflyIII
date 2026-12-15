@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {investigate} from "../src/main/resources/static/reconciliation-findings.js";
+import {investigate,projectImport,renderFindings} from "../src/main/resources/static/reconciliation-findings.js";
 
 const options = {start:"2025-02-01",end:"2025-02-28",balanceDate:"2025-02-28",tolerance:2};
 const row = {date:"2025-02-03",line:2,amount:"-30",currency:"USD",description:"Payment"};
@@ -52,4 +52,50 @@ test("Exclude later entries from an earlier closing balance and preserve residua
 test("Possible matches and boundary matches suppress projections", () => {
   assert.equal(investigate([row],{...check,ledger:[extra]},options).residual,undefined);
   assert.equal(investigate([row],{...check,boundary:true},options).residual,undefined);
+});
+
+const pair = [{...matched,type:"withdrawal",counterpartyType:"Expense account"},
+  {...extra,type:"withdrawal",counterpartyType:"Loan"}];
+
+test("Recognize loan and expense regardless of which description matches", () => {
+  for (const entry of pair) {
+    const bank = [{...row,description:entry.description}];
+    const f = investigate(bank,{...check,ledger:pair},options);
+    assert.deepEqual(f.extra[0].loan,{debt:"2",expense:"1"});
+  }
+  for (const change of [{counterpartyType:null},{type:"deposit"},{date:"2025-02-04"}]) {
+    const f = investigate([row],{...check,ledger:[pair[0],{...pair[1],...change}]},options);
+    assert.equal(f.extra[0].loan,null);
+  }
+});
+
+test("Import projection includes only selected rows, never a hypothetical correction", () => {
+  const balances = {bankClose:"80",ledgerClose:"40.000000000000"};
+  assert.deepEqual(projectImport(balances,{net:0n}),{close:4000000000n,gap:4000000000n});
+  assert.deepEqual(projectImport(balances,{net:1000000000n}),{close:5000000000n,gap:3000000000n});
+  assert.equal(projectImport({...balances,bankClose:null},{net:0n}),null);
+  assert.equal(projectImport({ledgerClose:"-5",bankClose:"-10"},{net:-500000000n}).gap,0n);
+});
+
+test("Guided findings explain the gap and update when an import row is deselected", t => {
+  const nodes = [];
+  const createElement = () => {
+    const element = {append(){},replaceChildren(){},setAttribute(){}};
+    nodes.push(element);
+    return element;
+  };
+  const copy = createElement();
+  globalThis.document = {createElement,getElementById:() => copy};
+  t.after(() => delete globalThis.document);
+  const bank = [row,{...row,line:3,description:"Refund",amount:"10"}];
+  const selection = {count:1,net:1000000000n};
+  renderFindings(createElement(),bank,{...check,ledger:pair,ledgerClose:"40",bankClose:"80",difference:"40"},
+    {...options,currency:"USD"},selection,{journals:new Map([[2,"1"]]),possibleLines:new Set()});
+  assert.match(copy.textContent,/30.00 below/);
+  nodes.find(n=>n.textContent==="One transaction").onclick();
+  assert.ok(nodes.some(n=>n.textContent?.includes("Review #2 against the loan statement")));
+  selection.count=0;
+  selection.net=0n;
+  selection.notify();
+  assert.match(copy.textContent,/40.00 below/);
 });

@@ -150,3 +150,6 @@
 .balance-grid { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: .25rem; margin-block: .6rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .balance-grid span:nth-child(-n+3) { font-weight: bold; }
 .balance-grid span:not(:nth-child(3n+1)) { text-align: right; }
+#findings button, #findings > a, #opening-check button { margin: .45rem .6rem .45rem 0; }
+#opening-check { background: #fff4ce; padding: 1rem; border-radius: .45rem; }
+#selection-preview { font-weight: 600; }

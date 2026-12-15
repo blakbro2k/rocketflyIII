@@ -53,7 +53,7 @@ export function verificationError(error) {
   return "Comparison completed. Verification failed" + (error.status ? " (HTTP " + error.status + ")" : "") + ". " + reason;
 }
 
-export async function verify(bank, comparison, options, current) {
+export async function verify(bank, comparison, options, current, selection) {
   const panel = byId("verification");
   panel.hidden = false;
   panel.className = "pending";
@@ -90,14 +90,12 @@ export async function verify(bank, comparison, options, current) {
     }
     panel.append(balances);
     line("¹ Bank opening balance is calculated from the closing balance and CSV activity.");
-    if (check.noOpening) line("No Firefly opening balance entry found. Check the starting balance.");
-    if (options.balanceDate !== options.end) line("The CSV balance is from an earlier date. Enter the posted bank balance for " + options.end + " to verify the full period.");
-    if (check.bankClose == null) line("Confirm the bank closing balance and compare again to verify this period.");
+    if (check.noOpening && !byId("status").dataset.zeroStart) line("No Firefly opening balance entry found. Check the starting balance.");
     if (check.ledgerOpen == null || check.ledgerClose == null) line("Firefly could not provide both dated balances in this currency.");
-    if (check.boundary) line("Some matches fall outside this period. Review the posting dates.");
     loadHistory();
     try {
-      renderFindings(byId("findings"),bank,check,options);
+      renderFindings(byId("findings"),bank,check,options,selection,comparison);
+      if (comparison.unmatched.length <= 10) byId("ledger-only").hidden = true;
     } catch {
       byId("findings").hidden = true;
       line("Detailed findings unavailable. Review the individual entries below.");

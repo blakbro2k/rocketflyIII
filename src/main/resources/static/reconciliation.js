@@ -18,10 +18,27 @@ start.value = monthPicker.value + "-01";
 end.value = monthPicker.value + "-" + new Date(year, month, 0).getDate();
 end.min = start.value;
 
+const openingCheck = document.getElementById("opening-check");
+function continueUpload() {
+  openingCheck.hidden = true;
+  upload.hidden = false;
+  document.getElementById("upload-heading").focus();
+}
+document.getElementById("zero-start").onclick = () => {
+  status.dataset.zeroStart = "true";
+  status.textContent += " · Zero start confirmed for this comparison";
+  continueUpload();
+};
+document.getElementById("existing-start").onclick = () => {
+  document.getElementById("opening-help").hidden = false;
+};
+document.getElementById("retry-opening").onclick = () => form.requestSubmit();
+
 let revision = 0;
 form.addEventListener("input", () => {
   revision++;
   end.min = start.value;
+  openingCheck.hidden = true;
   upload.hidden = true;
   resetCsv();
   status.textContent = "";
@@ -32,16 +49,24 @@ form.addEventListener("submit", async event => {
   event.preventDefault();
   const current = ++revision;
   next.disabled = true;
+  openingCheck.hidden = true;
   upload.hidden = true;
   resetCsv();
+  delete status.dataset.zeroStart;
   status.textContent = "Checking account and dates…";
   try {
     const dates = new URLSearchParams({start: start.value, end: end.value});
     const audit = await api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation?" + dates);
     if (current !== revision) return;
     status.textContent = account.selectedOptions[0].text + " · " + audit.start + " through " + audit.end;
-    upload.hidden = false;
-    document.querySelector("#upload-heading").focus();
+    if (!audit.openingDate) {
+      openingCheck.hidden = false;
+      byId("opening-help").hidden = true;
+      byId("zero-start").focus();
+      return;
+    }
+    status.textContent += " · Opening balance found " + audit.openingDate.slice(0,10);
+    continueUpload();
   } catch (error) {
     if (current === revision) status.textContent = error.message;
   } finally {
@@ -415,10 +440,10 @@ byId("compare").addEventListener("submit", async event => {
     possible.hidden = !possibleList.childElementCount;
     possible.open = possibleList.childElementCount <= 10;
     possible.querySelector("summary").textContent = "Possible matches to review (" + possibleList.childElementCount + ")";
-    prepareExport(bank, params, tolerance);
+    const selection = prepareExport(bank, params, tolerance);
     void verify(bank, comparison, {start:start.value, end:end.value, tolerance, currency,
       closing:byId("closing").value || report.candidate?.value || null,
-      balanceDate:byId("closing").value ? end.value : report.candidate?.date || end.value}, () => version === comparisonVersion);
+      balanceDate:byId("closing").value ? end.value : report.candidate?.date || end.value}, () => version === comparisonVersion, selection);
     renderPage();
   } catch (error) {
     if (version === comparisonVersion) message.textContent = "Comparison unavailable. " + error.message;
@@ -426,7 +451,7 @@ byId("compare").addEventListener("submit", async event => {
 });
 
 function prepareExport(bank, params, tolerance) {
-  byId("export-guide").hidden = false;
+
   const groups = repeatGroups(report.rows, comparison.results);
   const approved = new Set();
   const repeatButtons = [byId("verified-csv"), byId("verified-json")];
@@ -464,13 +489,19 @@ function prepareExport(bank, params, tolerance) {
   const panel = byId("export-panel");
   const list = byId("export-rows");
   const buttons = [byId("export-csv"), byId("export-json")];
+  const selection = {notify:null};
   let selectionVersion = 0;
+  byId("selection-preview").textContent = "";
   function update() {
     selectionVersion++;
     byId("export-status").textContent = "";
     const net = [...approved].reduce((sum,row) => sum + row.amount, 0n);
     byId("verified-count").textContent = approved.size + " of " + held +
       " missing repeats selected · Net change " + account.selectedOptions[0].dataset.currency + " " + displayMoney(net);
+    selection.count = approved.size + selected.size;
+    selection.net = [...selected].reduce((total,row) => total + row.amount,net);
+    selection.approved = approved.size;
+    selection.notify?.();
     repeatButtons.forEach(button => { button.hidden = !approved.size; });
     byId("repeat-caution").hidden = !approved.size;
     byId("export-count").textContent = selected.size + " missing rows selected for import." +
@@ -496,12 +527,14 @@ function prepareExport(bank, params, tolerance) {
   byId("export-review").open = false;
   byId("export-review").hidden = !eligible.length;
   byId("export-help").hidden = !eligible.length;
-  panel.hidden = false;
+  panel.hidden = byId("export-guide").hidden = !(eligible.length || held);
   update();
   for (const [index, ext] of ["csv","json"].entries()) {
     buttons[index].onclick = () => download(ext, false);
     repeatButtons[index].onclick = () => download(ext, true);
   }
+  return selection;
+
   async function download(ext, verified) {
     const version = comparisonVersion, selection = selectionVersion;
     const rows = report.rows.filter(row => (verified ? approved : selected).has(row));

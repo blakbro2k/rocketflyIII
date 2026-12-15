@@ -35,7 +35,7 @@ public class AccountController {
         return scope.visible("account", accounts.getAccounts(type));
     }
 
-    public record AuditSelection(long accountId, LocalDate start, LocalDate end) {}
+    public record AuditSelection(long accountId, LocalDate start, LocalDate end, String openingDate) {}
 
     @GetMapping("/api/accounts/{id}/reconciliation")
     public AuditSelection selectAudit(
@@ -45,8 +45,7 @@ public class AccountController {
         if (end.isBefore(start)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "End date precedes start date");
         }
-        accounts.requireAuditableAccount(id, end);
-        return new AuditSelection(id, start, end);
+        return new AuditSelection(id, start, end, accounts.openingDate(id, end));
     }
 
     @GetMapping("/api/accounts/{id}/reconciliation/ledger")
