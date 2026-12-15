@@ -73,7 +73,14 @@
         <details id="possible-matches" hidden><summary></summary><p>These bank rows may already be in Firefly. Compare each row with the listed Firefly entry to see whether they are the same transaction.</p><ul></ul></details>
         <details id="ledger-only" hidden><summary>In Firefly only</summary><p>These transactions appear in the selected Firefly account. We found no matching row in this CSV. Check whether they appear on your bank statement.</p><ul></ul></details>
         <table><thead><tr><th>Source line</th><th>Date</th><th>Posting date</th><th>Description</th><th>Signed amount</th><th>Review</th></tr></thead><tbody id="rows"></tbody></table>
-        <div class="pager"><button type="button" id="previous">Previous</button> <span id="page"></span> <button type="button" id="following">Next</button></div>
+        <div class="pager"><button type="button" id="previous">Previous</button>
+          <form id="page-jump">
+            <label for="page">Page</label>
+            <input id="page" type="number" min="1" step="1" required inputmode="numeric" enterkeyhint="go"
+              aria-describedby="page-total" title="Enter a page number and press Enter">
+            <span id="page-total"></span>
+          </form>
+          <button type="button" id="following">Next</button></div>
         <section id="export-panel" hidden>
           <h3>Standard import</h3>
           <p>Only selected missing transactions are included. Rocketfly III skips repeated rows, Firefly III matches and possible matches. Downloading files does not change Firefly III.</p>
