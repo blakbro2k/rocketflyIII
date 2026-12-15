@@ -76,13 +76,14 @@ export async function verify(bank, comparison, options, current, selection) {
       panel.append(item);
     }
     if (check.difference != null && Number(check.difference) !== 0) {
-      const direction = check.difference.startsWith("-") ? "higher" : "lower";
-      title.textContent = "Firefly is " + options.currency + " " + money(check.difference.replace(/^-/, "")) +
-        " " + direction + " than the bank on " + options.balanceDate;
+      title.textContent = "Rocketfly III found a balance mismatch of " + options.currency + " " +
+        money(check.difference.replace(/^-/, "")) + " on " + options.balanceDate + ".";
+      line("The Firefly account balance is " + (check.difference.startsWith("-") ? "higher" : "lower") +
+        " than the bank balance.");
     }
     const balances = document.createElement("div");
     balances.className = "balance-grid";
-    for (const text of ["Balance", "Bank", "Firefly", "Opening¹", money(check.bankOpen), money(check.ledgerOpen),
+    for (const text of ["Balance", "Bank balance", "Firefly account balance", "Opening¹", money(check.bankOpen), money(check.ledgerOpen),
       "Closing " + options.balanceDate, money(check.bankClose), money(check.ledgerClose)]) {
       const cell = document.createElement("span");
       cell.textContent = text;

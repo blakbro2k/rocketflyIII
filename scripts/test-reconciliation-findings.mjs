@@ -92,8 +92,11 @@ test("Guided findings explain the gap and update when an import row is deselecte
   renderFindings(createElement(),bank,{...check,ledger:pair,ledgerClose:"40",bankClose:"80",difference:"40"},
     {...options,currency:"USD"},selection,{journals:new Map([[2,"1"]]),possibleLines:new Set()});
   assert.match(copy.textContent,/30.00 below/);
+  assert.ok(nodes.some(n=>n.textContent?.startsWith("Transaction to review")));
+  assert.ok(nodes.some(n=>n.textContent?.includes("Only one matched a CSV row")));
+  assert.ok(!nodes.some(n=>/duplicate loan|entire difference/i.test(n.textContent)));
   nodes.find(n=>n.textContent==="One transaction").onclick();
-  assert.ok(nodes.some(n=>n.textContent?.includes("Review #2 against the loan statement")));
+  assert.ok(nodes.some(n=>n.textContent?.includes("#2 and #1 represent the same payment")));
   selection.count=0;
   selection.net=0n;
   selection.notify();

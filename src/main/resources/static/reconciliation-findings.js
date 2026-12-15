@@ -100,7 +100,7 @@ export function renderFindings(root,bank,check,options,selection,comparison) {
     return;
   }
 
-  add(root,"h3","Before you import");
+  add(root,"h3",f.missing.length ? "Before you import" : "Transaction review");
   const preview = note("");
   preview.setAttribute("role","status");
   const after = note("");
@@ -108,7 +108,7 @@ export function renderFindings(root,bank,check,options,selection,comparison) {
   selection.notify = () => {
     const p = projectImport(check,selection);
     preview.textContent = !f.missing.length
-      ? f.possible ? "No confirmed missing rows to import." : "All bank rows matched. Nothing to import."
+      ? f.possible ? "No confirmed missing rows to import." : "All " + bank.length + " CSV rows in this period matched. Nothing to import."
       : selection.count + " of " + f.missing.length + " missing rows selected · Net change " +
         money(selection.net) + (selection.approved ? " (includes verified repeats)" : "");
     after.textContent = p && f.missing.length ? "Estimated Firefly balance on " + options.balanceDate + " · " + money(p.close) +
@@ -136,14 +136,12 @@ export function renderFindings(root,bank,check,options,selection,comparison) {
   for (const {entry,related,loan} of ordered.slice(0,10)) {
     const box = add(root,"details","");
     box.open = f.extra.length <= 2;
-    const heading = loan ? "Possible duplicate loan payment" :
-      related.length ? "Possible duplicate" : "Only in Firefly";
+    const heading = "Transaction to review";
     add(box,"summary",heading + " · " + entry.date + " · " + money(units(entry.amount)));
     if (entry.date > options.balanceDate) add(box,"p","After the balance cutoff. Excluded from this calculation.");
-    else if (f.residual === 0n && !f.opening && !f.missing.length && f.extra.length === 1 && f.adjustments) {
-      add(box,"p","This extra entry accounts for the entire difference. Check the statement before changing Firefly.");
+    if (related.length === 1) {
+      add(box,"p","Two Firefly transactions have the same amount. Only one matched a CSV row.");
     }
-    if (loan) add(box,"p","One withdrawal points to an expense and the other to a loan. Importing bank rows cannot remove an extra withdrawal.");
     for (const {entry:e,line} of related) show(box,e,"CSV line " + line);
     show(box,entry,"No CSV match");
     if (related.length) {
@@ -154,14 +152,11 @@ export function renderFindings(root,bank,check,options,selection,comparison) {
       if (single) {
         const controls = add(box,"div","");
         button(controls,"One transaction",() => {
-          answer.textContent = loan
-            ? "Check whether the payment reduced the loan. Review #" + loan.debt +
-              " against the loan statement and #" + loan.expense +
-              " against the expense record. If both record the same payment, keep the entry that correctly updates both accounts and correct the duplicate in Firefly. A CSV match alone cannot decide this."
-            : "Compare the references and destination accounts. If both entries record the same transaction, correct the duplicate in Firefly.";
+          answer.textContent = "Compare the account names and references with your statement before correcting either entry in Firefly." +
+            (loan ? " Check whether #" + loan.debt + " and #" + loan.expense + " represent the same payment." : "");
         });
         button(controls,"Two transactions",() => {
-          answer.textContent = "Keep both entries. Check the statement dates and export a CSV that includes both transactions, then compare again.";
+          answer.textContent = "Check whether the CSV includes both transactions. If one is missing, export the full date range and compare again.";
         });
         box.append(answer);
       }
