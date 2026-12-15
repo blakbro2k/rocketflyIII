@@ -1,6 +1,6 @@
 import { checkAccount, loadHistory, verify } from "./reconciliation-history.js";
 import { recommendDate, closingCandidate, parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
-import { exportSelection, repeatGroups, importFiles } from "./reconciliation-export.js";
+import { importStage, importFiles } from "./reconciliation-export.js";
 import { reconcile } from "./reconcile-ledger.js";
 import { api } from "./access-ui.js";
 import { monthPicker } from "./settings.js";
@@ -420,7 +420,7 @@ function updatePreview() {
       term.textContent = label;
       detail.textContent = " – " + reviewExplanations[label];
       if (label === "Repeated occurrence" || label === "Outside audit period") entry.className = "warning";
-      if (label === "Repeated occurrence") detail.textContent = " – " + repeats + " rows share transaction details. Included in preview totals. The standard export skips these rows. Verify legitimate repeats separately after comparing.";
+      if (label === "Repeated occurrence") detail.textContent = " – " + repeats + " rows share transaction details. Included in preview totals. The standard export skips these rows. Complete any standard import first, then compare again to verify repeats.";
       entry.append(term, detail);
       legend.append(entry);
     }
@@ -503,7 +503,18 @@ byId("compare").addEventListener("submit", async event => {
 
 function prepareExport(bank, params, tolerance) {
 
-  const groups = repeatGroups(report.rows, comparison.results);
+  const {eligible,held,groups} = importStage(report.rows, comparison.results);
+  const standard = eligible.length > 0;
+  const nextStep = standard
+    ? "Import the standard CSV and JSON into Firefly III first. Then compare again." +
+      (held ? " Repeat verification opens when no standard rows remain." : "")
+    : "Verify repeated transactions against your bank statement before importing.";
+  byId("import-step").textContent = nextStep;
+  byId("import-heading").textContent = standard ? "Standard import" : "Verify repeated transactions";
+  byId("export-again").onclick = () => {
+    byId("compare").requestSubmit();
+    byId("compare").scrollIntoView();
+  };
   const approved = new Set();
   const repeatButtons = [byId("verified-csv"), byId("verified-json")];
   const verifiedList = byId("verified-rows");
@@ -535,7 +546,7 @@ function prepareExport(bank, params, tolerance) {
     item.append(label);
     verifiedList.append(item);
   }
-  const {eligible, held} = exportSelection(report.rows, comparison.results);
+
   const selected = new Set(eligible);
   const panel = byId("export-panel");
   const list = byId("export-rows");
@@ -555,8 +566,9 @@ function prepareExport(bank, params, tolerance) {
     selection.notify?.();
     repeatButtons.forEach(button => { button.hidden = !approved.size; });
     byId("repeat-caution").hidden = !approved.size;
-    byId("export-count").textContent = selected.size + " missing rows selected for import." +
-      (held ? " " + held + " missing repeated rows held for separate review." : "");
+    byId("export-count").hidden = !standard;
+    byId("export-count").textContent = selected.size + " of " + eligible.length + " standard rows selected." +
+      (held ? " Repeated rows waiting for verification · " + held + ". Import standard rows first, then compare again to unlock verification." : "");
     buttons.forEach(button => { button.hidden = !selected.size; });
   }
   const fragment = document.createDocumentFragment();
@@ -589,15 +601,16 @@ function prepareExport(bank, params, tolerance) {
   async function download(ext, verified) {
     const version = comparisonVersion, selection = selectionVersion;
     const rows = report.rows.filter(row => (verified ? approved : selected).has(row));
-    if (!rows.length) return;
+    if (!rows.length || (verified && !groups.length)) return;
     try {
       const endpoint = "/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/ledger?";
       const ledger = await api(endpoint + params);
       if (version !== comparisonVersion || selection !== selectionVersion) return;
       const fresh = reconcile(bank, ledger, start.value, end.value, tolerance);
+      const standardOutstanding = verified && importStage(report.rows, fresh.results).eligible.length > 0;
       const changed = verified && groups.some(group => group.missing.some(row => approved.has(row)) &&
         group.rows.some(row => fresh.results.get(row.line) !== comparison.results.get(row.line)));
-      if (changed || rows.some(row => fresh.results.get(row.line) !== "No Firefly match found")) {
+      if (standardOutstanding || changed || rows.some(row => fresh.results.get(row.line) !== "No Firefly match found")) {
         clearComparison();
         renderPage();
         const message = byId("comparison-status");

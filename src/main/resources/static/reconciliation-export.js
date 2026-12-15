@@ -33,6 +33,14 @@ export function repeatGroups(rows, results) {
   return [...groups.values()].filter(group => group.missing.length);
 }
 
+// Only a new ledger comparison can advance the stage. Downloading or
+// deselecting rows provides no evidence that Firefly recorded them.
+export function importStage(rows, results) {
+  const {eligible, held} = exportSelection(rows, results);
+  const groups = held && !eligible.length ? repeatGroups(rows, results) : [];
+  return {eligible, held, groups};
+}
+
 export function importFiles(rows, account, verified = false) {
   if (rows.some(row => Boolean(row.repeat) !== verified || row.outside || row.problems.length))
     throw Error("Keep standard and verified repeat files separate.");
