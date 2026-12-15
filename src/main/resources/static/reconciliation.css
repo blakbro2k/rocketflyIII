@@ -158,3 +158,12 @@
 #date-advice { padding: .8rem; background: #efebfa; border-radius: .4rem; margin-block: .75rem; }
 #preview #date-advice { background: #ffed99; }
 #date-advice button { margin: .35rem; }
+#page-jump { display: flex; align-items: center; gap: .4rem; }
+#page-jump label { display: block; margin: 0; }
+#page-jump #page { width: 4.5rem; padding-inline: .3rem; text-align: center; }
+@media (max-width: 28rem) {
+  .audit-group .pager { gap: .35rem; font-size: .875rem; }
+  .pager button { padding-inline: .4rem; }
+  #page-jump { gap: .25rem; }
+  #page-jump #page { width: 3.5rem; }
+}

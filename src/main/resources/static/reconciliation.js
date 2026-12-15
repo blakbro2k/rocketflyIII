@@ -343,10 +343,24 @@ function renderPage() {
     });
   }
   const pages = Math.max(1,Math.ceil(report.rows.length/50));
-  byId("page").textContent = "Page " + (page+1) + " of " + pages;
+  pageInput.max = String(pages);
+  pageInput.value = String(page + 1);
+  pageInput.disabled = pages === 1;
+  byId("page-total").textContent = "of " + pages;
   byId("previous").disabled = page === 0;
   byId("following").disabled = page+1 >= pages;
 }
+const pageInput = byId("page");
+pageInput.onfocus = () => pageInput.select();
+pageInput.onblur = () => { pageInput.value = String(page + 1); };
+byId("page-jump").onsubmit = event => {
+  event.preventDefault();
+  if (!pageInput.reportValidity() || pageInput.disabled) return;
+  page = pageInput.valueAsNumber - 1;
+  renderPage();
+  byId("rows").rows[0]?.focus({preventScroll:true});
+  byId("rows").closest("table").scrollIntoView({block:"start"});
+};
 byId("previous").onclick = () => { page--; renderPage(); };
 byId("following").onclick = () => { page++; renderPage(); };
 mapping.addEventListener("submit", event => {
