@@ -85,17 +85,28 @@ export async function verify(bank, comparison, options, current, selection) {
     details.append(summary);
     const balances = document.createElement("div");
     balances.className = "balance-grid";
-    balances.style.gridTemplateColumns = "repeat(4, minmax(0, 1fr))";
-    for (const text of ["Balance", "Bank balance", "Firefly account balance", "Proposed Firefly",
+    for (const text of ["Balance", "Bank", "Current Firefly", "Proposed Firefly",
       "Opening", check.bankOpen == null ? "Unavailable" : money(check.bankOpen) + " (calculated)", money(check.ledgerOpen), "",
-      "Closing " + options.balanceDate, money(check.bankClose), money(check.ledgerClose), ""]) {
+      "Closing", money(check.bankClose), money(check.ledgerClose), ""]) {
       const cell = document.createElement("span");
       cell.textContent = text;
       cell.style.overflowWrap = "anywhere";
       balances.append(cell);
     }
-    const adjustment = document.createElement("p");
-    const discrepancy = document.createElement("p");
+    const date = document.createElement("small");
+    date.className = "balance-date";
+    date.textContent = "Closing balance date: " + options.balanceDate;
+    function metric(label) {
+      const row = document.createElement("p");
+      row.className = "balance-metric";
+      const name = document.createElement("span");
+      name.textContent = label;
+      const value = document.createElement("strong");
+      row.append(name, value);
+      return {row,value};
+    }
+    const adjustment = metric("Net adjustment");
+    const discrepancy = metric("Projected closing balance discrepancy");
     const openingNote = document.createElement("small");
     const units = value => amount(String(value).replace(/(\\.\\d{8})0+$/, "$1"));
     function updateProjection() {
@@ -107,14 +118,14 @@ export async function verify(bank, comparison, options, current, selection) {
       const gap = close == null || check.bankClose == null ? null : units(check.bankClose) - close;
       balances.children[7].textContent = open == null ? "Unavailable" : displayMoney(open);
       balances.children[11].textContent = close == null ? "Unavailable" : displayMoney(close);
-      adjustment.textContent = "Net adjustment from selected transactions through cutoff: " + options.currency + " " + displayMoney(net);
-      discrepancy.textContent = "Projected closing balance discrepancy: " + (gap == null ? "Unavailable" : options.currency + " " + displayMoney(gap));
-      discrepancy.style.fontWeight = "bold";
-      discrepancy.style.color = gap == null ? "" : gap === 0n ? "#176b36" : "#a12626";
+      adjustment.value.textContent = options.currency + " " + displayMoney(net);
+      adjustment.row.title = "Selected transactions through the closing balance date";
+      discrepancy.value.textContent = gap == null ? "Unavailable" : options.currency + " " + displayMoney(gap);
+      discrepancy.row.className = "balance-metric" + (gap == null ? "" : gap === 0n ? " balance-gap-zero" : " balance-gap-nonzero");
       openingNote.textContent = correction ? "Projection assumes a manual opening balance correction of " + options.currency + " " + displayMoney(correction) + ". No opening balance change is included in the export." : "";
     }
     updateProjection();
-    details.append(balances, adjustment, discrepancy, openingNote);
+    details.append(balances, date, adjustment.row, discrepancy.row, openingNote);
     const counts = document.createElement("p");
     counts.textContent = byId("comparison-status").textContent;
     details.append(counts);
