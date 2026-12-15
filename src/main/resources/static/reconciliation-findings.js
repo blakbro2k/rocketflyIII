@@ -11,6 +11,8 @@ export function investigate(bank, check, {start,end,balanceDate,tolerance}) {
   const missing = bank.filter(row => !journals.has(row.line) && !possibleLines.has(row.line));
   const byId = new Map(ledger.map(entry => [entry.journal,entry]));
   const buckets = new Map();
+  const descriptions = new Map();
+  const normalized = e => e.description.trim().replace(/\s+/g," ").toLowerCase();
   const key = (e,d) => [e.currency,units(e.amount),d].join("/");
   let boundary = check.boundary;
   for (const [line,id] of journals) {
@@ -19,6 +21,9 @@ export function investigate(bank, check, {start,end,balanceDate,tolerance}) {
     const k = key(entry,day(entry.date));
     if (!buckets.has(k)) buckets.set(k,[]);
     buckets.get(k).push({entry,line});
+    const name = JSON.stringify([k,normalized(entry)]);
+    if (!descriptions.has(name)) descriptions.set(name,[]);
+    descriptions.get(name).push({entry,line});
   }
   // Show a bounded sample, preferring the same day even for common amounts.
   const extra = unmatched.map(entry => {
@@ -26,6 +31,14 @@ export function investigate(bank, check, {start,end,balanceDate,tolerance}) {
     for (let i = 0; i <= tolerance && related.length < 3; i++) {
       for (const offset of i ? [-i,i] : [0]) {
         const group = buckets.get(key(entry,day(entry.date) + offset));
+        if (group) related.push(...group.slice(0,3-related.length));
+      }
+    }
+    // Look further for evidence only. Never widen the actual matching tolerance.
+    for (let i = tolerance + 1; i <= 7 && related.length < 3 && normalized(entry); i++) {
+      for (const offset of [-i,i]) {
+        const name = JSON.stringify([key(entry,day(entry.date)+offset),normalized(entry)]);
+        const group = descriptions.get(name);
         if (group) related.push(...group.slice(0,3-related.length));
       }
     }
@@ -138,12 +151,17 @@ export function renderFindings(root,bank,check,options,selection,comparison) {
   };
   selection.notify();
   if (f.opening) {
-    add(root,"h4","Check the starting balance first");
-    note("Firefly started " + money(f.opening < 0n ? -f.opening : f.opening) +
-      (f.opening < 0n ? " above" : " below") + " the calculated bank balance. Compare the previous statement with Firefly’s earlier history.");
+    add(root,"h4","Review your opening balance");
+    note("Your Firefly III starting balance is " + money(f.opening < 0n ? -f.opening : f.opening) +
+      (f.opening < 0n ? " higher" : " lower") + " than your bank records.");
     if (f.overlap) {
-      note("Opening-day activity accounts for this amount. Check whether it was already included in the starting balance.");
-      for (const e of f.overlap.slice(0,5)) transaction(add(root,"p",e.date + " · " + money(units(e.amount)) + " · "),e);
+      const date = f.overlap[0].date;
+      const month = new Date(date + "T00:00:00Z").toLocaleDateString("en-US",{month:"long",year:"numeric",timeZone:"UTC"});
+      note("The following transactions occurred on your Firefly III opening balance date, " + date + ".");
+      for (const e of f.overlap) transaction(add(root,"p",money(units(e.amount)) + " · "),e);
+      note("Check your " + month + " bank statement. If your opening balance already includes these transactions, Firefly III may be counting them twice. Review the opening balance and entries before making changes.");
+    } else {
+      note("Compare the previous statement’s closing balance with Firefly’s earlier transactions.");
     }
   }
   if (f.possible) note("Review possible matches below. If the amount and reference agree but the wording differs, check the description in Firefly before comparing again. These rows are excluded.");
@@ -160,6 +178,9 @@ export function renderFindings(root,bank,check,options,selection,comparison) {
       add(box,"p","One Firefly transaction has no CSV match. Up to three similar transactions are shown for comparison.");
     } else {
       add(box,"p","Rocketfly III couldn’t find this Firefly transaction in your bank CSV.");
+    }
+    if (related.some(match => match.entry.date !== entry.date)) {
+      add(box,"p","Check the posting dates and references on your statement to see whether these are separate transactions.");
     }
     comparisonTable(box,entry,related);
     if (entry.date > options.balanceDate) add(box,"p","This transaction falls after the closing balance date.");

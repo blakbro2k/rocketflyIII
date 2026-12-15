@@ -106,3 +106,14 @@ test("Guided findings explain the gap and update when an import row is deselecte
   selection.notify();
   assert.match(copy.textContent,/40.00 below/);
 });
+
+test("A similar credit outside tolerance is evidence only and stays unmatched", () => {
+  const credit = {...row,amount:"15",description:"Temporary credit"};
+  const ledger = [{...credit,journal:"5"},{...credit,journal:"6",date:"2025-02-06"}];
+  const result = investigate([credit],{...check,ledger},options);
+  assert.equal(result.journals.get(2),"5");
+  assert.equal(result.extra[0].entry.journal,"6");
+  assert.equal(result.extra[0].related[0].entry.journal,"5");
+  ledger[1].description="Different payment";
+  assert.equal(investigate([credit],{...check,ledger},options).extra[0].related.length,0);
+});

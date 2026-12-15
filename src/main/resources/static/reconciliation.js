@@ -1,5 +1,5 @@
 import { checkAccount, loadHistory, verify } from "./reconciliation-history.js";
-import { closingCandidate, parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
+import { recommendDate, closingCandidate, parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
 import { exportSelection, repeatGroups, importFiles } from "./reconciliation-export.js";
 import { reconcile } from "./reconcile-ledger.js";
 import { api } from "./access-ui.js";
@@ -98,7 +98,7 @@ function clearComparison() {
   byId("ledger-only").querySelector("ul").replaceChildren();
 }
 const labels = {
-  date:"Transaction date", posted:"Posting date (optional)", description:"Description",
+  date:"Reconciliation date", posted:"Secondary date (optional)", description:"Description",
   amount:"Amount", debit:"Debit / money out", credit:"Credit / money in",
   balance:"Running balance (optional)", currency:"Posted currency (optional)", account:"Statement account number (optional)"
 };
@@ -131,6 +131,49 @@ function syncDateFormat() {
   byId("custom-format").required = custom;
 }
 byId("format").addEventListener("change", syncDateFormat);
+function auditOptions() {
+  const choice = account.selectedOptions[0];
+  return {start:start.value,end:end.value,number:choice.dataset.number,currency:choice.dataset.currency,
+    reverse:byId("reverse").checked,format:byId("format").value === "custom" ? byId("custom-format").value : byId("format").value};
+}
+
+function dateAdvice() {
+  const advice = byId("date-advice");
+  byId("columns").before(advice);
+  advice.hidden = true;
+  if (!records.length) return;
+  const controls = [...byId("columns").querySelectorAll("select")];
+  const map = {};
+  for (const [i,control] of controls.entries()) {
+    if (!control.value) continue;
+    if (control.value in map) return;
+    map[control.value] = i;
+  }
+  const best = recommendDate(records,map,auditOptions());
+  if (!best) return;
+  const selected = best.index === map.date;
+  const name = best.header || "Column " + (best.index+1);
+  const message = best.verified
+    ? (selected ? name + " agrees with your running balances." :
+      "Use " + name + " for reconciliation. Its dates agree with your running balances.")
+    : "Based on the column names, try " + name + " for reconciliation. Running balances haven’t been verified.";
+  advice.querySelector("span").textContent = message;
+  const apply = byId("apply-date");
+  apply.hidden = selected;
+  apply.textContent = "Use " + name;
+  apply.onclick = () => {
+    const refresh = !result.hidden;
+    if (map.date != null) controls[map.date].value = "";
+    controls[best.index].value = "date";
+    controls[best.index].dispatchEvent(new Event("input",{bubbles:true}));
+    updateRequirements();
+    dateAdvice();
+    if (refresh) updatePreview();
+  };
+  advice.hidden = false;
+}
+mapping.addEventListener("change",dateAdvice);
+
 function updateRequirements() {
   const assigned = new Map();
   byId("columns").querySelectorAll("select").forEach((select, index) => {
@@ -170,6 +213,7 @@ function readColumns() {
   clearComparison();
   mappingError.textContent = "";
   records = [];
+  byId("date-advice").hidden = true;
   byId("requirements").hidden = true;
   byId("columns").replaceChildren();
   result.hidden = true;
@@ -203,6 +247,7 @@ function readColumns() {
       byId("columns").append(label);
     });
     updateRequirements();
+    dateAdvice();
     byId("requirements").hidden = false;
     feedback.textContent = "";
   } catch (error) { feedback.textContent = error.message; }
@@ -325,10 +370,16 @@ function updatePreview() {
       if (role in map) throw Error("Choose only one column for " + labels[role] + ".");
       map[role] = index;
     });
-    report = preview(records,map,{start:start.value,end:end.value,format:byId("format").value === "custom" ? byId("custom-format").value : byId("format").value,
-      number:choice.dataset.number,currency,reverse:byId("reverse").checked});
+    report = preview(records,map,auditOptions());
+    dateAdvice();
     const candidate = closingCandidate(records, report.rows, map.balance);
     report.candidate = candidate;
+    const hint = byId("date-advice");
+    if (!candidate && map.balance != null && !hint.hidden && !byId("apply-date").hidden) {
+      byId("preview-heading").after(hint);
+    } else {
+      byId("columns").before(hint);
+    }
     byId("closing-label").textContent = "Bank closing balance on " + end.value + " (" + currency + ")";
     byId("closing").value = candidate?.date === end.value ? candidate.value : "";
     byId("closing-help").textContent = (candidate ? "Last CSV balance " + candidate.value + " on " + candidate.date + ". "

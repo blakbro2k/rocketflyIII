@@ -16,6 +16,11 @@ record BalanceCheck(BigDecimal bankOpen, BigDecimal ledgerOpen, BigDecimal bankC
         return bank == null || ledger == null ? null : bank.subtract(ledger);
     }
 
+    String outcome(boolean fullPeriod) {
+        String result = outcome();
+        return !fullPeriod && result.equals("Reconciled") ? "Matched through CSV" : result;
+    }
+
     String outcome() {
         var opening = difference(bankOpen, ledgerOpen);
         var closing = difference(bankClose, ledgerClose);

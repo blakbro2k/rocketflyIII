@@ -155,3 +155,6 @@
 #selection-preview { font-weight: 600; }
 #findings small { display: block; overflow-wrap: anywhere; }
 #findings td:first-child { overflow-wrap: anywhere; }
+#date-advice { padding: .8rem; background: #efebfa; border-radius: .4rem; margin-block: .75rem; }
+#preview #date-advice { background: #ffed99; }
+#date-advice button { margin: .35rem; }

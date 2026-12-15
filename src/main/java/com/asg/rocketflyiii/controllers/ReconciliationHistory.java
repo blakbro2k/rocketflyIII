@@ -53,7 +53,7 @@ public class ReconciliationHistory {
     public record History(List<Summary> recent, Summary lastSuccess) {}
 
     private List<Summary> summaries(long id, boolean success) {
-        String filter = success ? " AND outcome='Reconciled' ORDER BY run_id DESC LIMIT 1" : " ORDER BY run_id DESC LIMIT 10";
+        String filter = success ? " AND outcome IN ('Reconciled','Matched through CSV') ORDER BY run_id DESC LIMIT 1" : " ORDER BY run_id DESC LIMIT 10";
         return db.sql("SELECT * FROM rf_reconciliation WHERE account_id=?" + filter).param(id)
                 .query((rs, i) -> new Summary(rs.getLong("checked_at"), rs.getDate("period_start").toLocalDate(),
                     rs.getDate("period_end").toLocalDate(), rs.getString("currency"), rs.getInt("tolerance"),
@@ -132,7 +132,7 @@ public class ReconciliationHistory {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Ledger match changed");
             var date = LocalDate.parse(entry.date());
             require(Math.abs(ChronoUnit.DAYS.between(row.date(), date)) <= audit.tolerance());
-            boundary |= date.isBefore(start) || date.isAfter(end);
+            boundary |= date.isBefore(start) || date.isAfter(asOf);
             matched++;
         }
         int additional = (int) remaining.values().stream().map(e -> LocalDate.parse(e.date()))
@@ -147,8 +147,8 @@ public class ReconciliationHistory {
         boolean noOpening = last.path("opening_balance_date").asText("").isBlank();
         int missing = audit.rows().size() - matched - possible;
         var check = new BalanceCheck(open, ledgerOpen, close, ledgerClose, missing, possible,
-                possible == 0 ? additional : 0, boundary || !asOf.equals(end));
-        String outcome = check.outcome();
+                possible == 0 ? additional : 0, boundary);
+        String outcome = check.outcome(asOf.equals(end));
         db.sql("""
                 INSERT INTO rf_reconciliation (account_id, username, checked_at, period_start, period_end, balance_date,
                     currency, tolerance, bank_rows, matched, possible, additional, bank_close, ledger_close,

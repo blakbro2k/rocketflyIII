@@ -16,7 +16,7 @@ export async function loadHistory() {
   try {
     const {recent,lastSuccess} = await api(endpoint(id));
     if (version !== request) return;
-    const period = run => run.start + " through " + run.end + " · " + new Date(run.checkedAt).toLocaleString();
+    const period = run => run.start + " through " + (run.outcome === "Matched through CSV" ? run.balanceDate : run.end) + " · " + new Date(run.checkedAt).toLocaleString();
     title.textContent = lastSuccess ? "Last successful reconciliation · " + period(lastSuccess)
       : "No successful reconciliation recorded yet.";
     for (const run of recent) {
@@ -66,8 +66,10 @@ export async function verify(bank, comparison, options, current, selection) {
     const check = await api(endpoint(byId("account").value), "POST", {...options,rows});
     if (!current()) return;
     const title = document.createElement("strong");
-    title.textContent = check.outcome + " · " + options.currency;
-    panel.className = check.outcome === "Reconciled" ? "verified" :
+    const matched = check.outcome === "Reconciled" || check.outcome === "Matched through CSV";
+    title.textContent = matched ? "Firefly III balances match your bank records through " + options.balanceDate + "."
+      : check.outcome + " · " + options.currency;
+    panel.className = matched ? "verified" :
       check.outcome === "Unreconciled" ? "discrepancy" : "pending";
     panel.replaceChildren(title);
     function line(text) {
@@ -83,14 +85,25 @@ export async function verify(bank, comparison, options, current, selection) {
     }
     const balances = document.createElement("div");
     balances.className = "balance-grid";
-    for (const text of ["Balance", "Bank balance", "Firefly account balance", "Opening¹", money(check.bankOpen), money(check.ledgerOpen),
+    for (const text of ["Balance", "Bank balance", "Firefly account balance", "Opening", check.bankOpen == null ? "Unavailable" : money(check.bankOpen) + " (calculated)", money(check.ledgerOpen),
       "Closing " + options.balanceDate, money(check.bankClose), money(check.ledgerClose)]) {
       const cell = document.createElement("span");
       cell.textContent = text;
       balances.append(cell);
     }
     panel.append(balances);
-    line("¹ Bank opening balance is calculated from the closing balance and CSV activity.");
+    if (matched) {
+      line(bank.length + " bank transactions matched. Nothing to import.");
+      byId("comparison-status").textContent = "";
+      if (options.balanceDate !== options.end) {
+        const info = document.createElement("small");
+        info.textContent = "Later dates are unverified. To check through " + options.end +
+          ", upload an updated CSV or enter that day’s posted balance above and compare again.";
+        panel.append(info);
+      }
+      loadHistory();
+      return;
+    }
     if (check.noOpening && !byId("status").dataset.zeroStart) line("No Firefly opening balance entry found. Check the starting balance.");
     if (check.ledgerOpen == null || check.ledgerClose == null) line("Firefly could not provide both dated balances in this currency.");
     loadHistory();

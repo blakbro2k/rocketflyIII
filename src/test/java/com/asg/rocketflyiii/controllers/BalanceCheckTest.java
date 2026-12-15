@@ -32,5 +32,8 @@ class BalanceCheckTest {
         assertEquals("Needs review", new BalanceCheck(zero,zero,zero,zero,0,1,0,false).outcome());
         assertEquals("Needs review", new BalanceCheck(zero,zero,zero,zero,0,0,0,true).outcome());
         assertEquals("Reconciled", new BalanceCheck(zero,zero,zero,zero,0,0,0,false).outcome());
+        assertEquals("Matched through CSV", new BalanceCheck(zero,zero,zero,zero,0,0,0,false).outcome(false));
+        assertEquals("Needs review", new BalanceCheck(zero,zero,zero,zero,0,0,0,true).outcome(false));
+        assertEquals("Unreconciled", new BalanceCheck(zero,zero,zero,zero,0,0,1,false).outcome(false));
     }
 }

@@ -61,10 +61,13 @@
         <div id="requirements" hidden>
           <strong>Required columns</strong>
           <ul aria-live="polite" aria-atomic="true">
-            <li id="required-date"><strong>Transaction date</strong><span></span></li>
+            <li id="required-date"><strong>Reconciliation date</strong><span></span></li>
             <li id="required-description"><strong>Description</strong><span></span></li>
             <li id="required-amount"><strong>Amount or both Debit and Credit</strong><span></span></li>
           </ul>
+        </div>
+        <div id="date-advice" hidden role="status">
+          <span></span> <button type="button" id="apply-date"></button>
         </div>
         <div id="columns"></div>
         <label class="check-row"><input type="checkbox" id="reverse"> Signed amounts use positive values for money out</label>
@@ -99,7 +102,7 @@
         <p id="export-guide" hidden>Standard files skip repeated rows, confirmed Firefly III matches and possible matches. You can verify legitimate repeats separately. <a href="#export-panel">Review import files</a></p>
         <details id="possible-matches" hidden><summary></summary><p>These bank rows may already be in Firefly. Compare each row with the listed Firefly entry to see whether they are the same transaction.</p><ul></ul></details>
         <details id="ledger-only" hidden><summary>In Firefly only</summary><p>These transactions appear in the selected Firefly account. We found no matching row in this CSV. Check whether they appear on your bank statement.</p><ul></ul></details>
-        <table><thead><tr><th>Source line</th><th>Date</th><th>Posting date</th><th>Description</th><th>Signed amount</th><th>Review</th></tr></thead><tbody id="rows"></tbody></table>
+        <table><thead><tr><th>Source line</th><th>Date</th><th>Secondary date</th><th>Description</th><th>Signed amount</th><th>Review</th></tr></thead><tbody id="rows"></tbody></table>
         <div class="pager"><button type="button" id="previous">Previous</button> <span id="page"></span> <button type="button" id="following">Next</button></div>
         <section id="export-panel" hidden>
           <h3>Import selection</h3>
