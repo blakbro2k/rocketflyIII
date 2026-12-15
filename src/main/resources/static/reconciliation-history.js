@@ -1,3 +1,4 @@
+import {amount, displayMoney} from "./bank-csv.js";
 import {guideStatus} from "./reconciliation-guide.js";
 import {renderFindings} from "./reconciliation-findings.js";
 import { api } from "./access-ui.js";
@@ -84,13 +85,36 @@ export async function verify(bank, comparison, options, current, selection) {
     details.append(summary);
     const balances = document.createElement("div");
     balances.className = "balance-grid";
-    for (const text of ["Balance", "Bank balance", "Firefly account balance", "Opening", check.bankOpen == null ? "Unavailable" : money(check.bankOpen) + " (calculated)", money(check.ledgerOpen),
-      "Closing " + options.balanceDate, money(check.bankClose), money(check.ledgerClose)]) {
+    balances.style.gridTemplateColumns = "repeat(4, minmax(0, 1fr))";
+    for (const text of ["Balance", "Bank balance", "Firefly account balance", "Proposed Firefly",
+      "Opening", check.bankOpen == null ? "Unavailable" : money(check.bankOpen) + " (calculated)", money(check.ledgerOpen), "",
+      "Closing " + options.balanceDate, money(check.bankClose), money(check.ledgerClose), ""]) {
       const cell = document.createElement("span");
       cell.textContent = text;
+      cell.style.overflowWrap = "anywhere";
       balances.append(cell);
     }
-    details.append(balances);
+    const adjustment = document.createElement("p");
+    const discrepancy = document.createElement("p");
+    const openingNote = document.createElement("small");
+    const units = value => amount(String(value).replace(/(\\.\\d{8})0+$/, "$1"));
+    function updateProjection() {
+      const open = check.bankOpen == null ? null : units(check.bankOpen);
+      const currentOpen = check.ledgerOpen == null ? null : units(check.ledgerOpen);
+      const net = selection.netThrough?.(options.balanceDate) ?? 0n;
+      const correction = open == null || currentOpen == null ? null : open - currentOpen;
+      const close = correction == null || check.ledgerClose == null ? null : units(check.ledgerClose) + net + correction;
+      const gap = close == null || check.bankClose == null ? null : units(check.bankClose) - close;
+      balances.children[7].textContent = open == null ? "Unavailable" : displayMoney(open);
+      balances.children[11].textContent = close == null ? "Unavailable" : displayMoney(close);
+      adjustment.textContent = "Net adjustment from selected transactions through cutoff: " + options.currency + " " + displayMoney(net);
+      discrepancy.textContent = "Projected closing balance discrepancy: " + (gap == null ? "Unavailable" : options.currency + " " + displayMoney(gap));
+      discrepancy.style.fontWeight = "bold";
+      discrepancy.style.color = gap == null ? "" : gap === 0n ? "#176b36" : "#a12626";
+      openingNote.textContent = correction ? "Projection assumes a manual opening balance correction of " + options.currency + " " + displayMoney(correction) + ". No opening balance change is included in the export." : "";
+    }
+    updateProjection();
+    details.append(balances, adjustment, discrepancy, openingNote);
     const counts = document.createElement("p");
     counts.textContent = byId("comparison-status").textContent;
     details.append(counts);
@@ -113,6 +137,8 @@ export async function verify(bank, comparison, options, current, selection) {
     try {
       const f = renderFindings(byId("findings"),bank,check,options,selection,comparison);
       if (!f) return;
+      const notify = selection.notify;
+      selection.notify = () => { notify?.(); updateProjection(); };
       panel.className = guideStatus(check,f);
       if ((f.opening || f.extra.length || f.residual) && check.difference != null && Number(check.difference) !== 0) {
         title.textContent = "Firefly III is " + options.currency + " " + money(check.difference.replace(/^-/, "")) +
