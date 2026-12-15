@@ -89,14 +89,18 @@ test("Guided findings explain the gap and update when an import row is deselecte
   t.after(() => delete globalThis.document);
   const bank = [row,{...row,line:3,description:"Refund",amount:"10"}];
   const selection = {count:1,net:1000000000n};
-  renderFindings(createElement(),bank,{...check,ledger:pair,ledgerClose:"40",bankClose:"80",difference:"40"},
+  renderFindings(createElement(),bank,{...check,fireflyUrl:"https://example.org",ledger:[{...pair[0],groupId:"42"},pair[1]],ledgerClose:"40",bankClose:"80",difference:"40"},
     {...options,currency:"USD"},selection,{journals:new Map([[2,"1"]]),possibleLines:new Set()});
   assert.match(copy.textContent,/30.00 below/);
   assert.ok(nodes.some(n=>n.textContent?.startsWith("Transaction to review")));
-  assert.ok(nodes.some(n=>n.textContent?.includes("Only one matched a CSV row")));
-  assert.ok(!nodes.some(n=>/duplicate loan|entire difference/i.test(n.textContent)));
-  nodes.find(n=>n.textContent==="One transaction").onclick();
-  assert.ok(nodes.some(n=>n.textContent?.includes("#2 and #1 represent the same payment")));
+  assert.ok(nodes.some(n=>n.textContent?.includes("Only one matched your bank CSV")));
+  assert.deepEqual(nodes.filter(n=>["Found","Not found"].includes(n.textContent)).map(n=>n.textContent),["Found","Not found"]);
+  const link = nodes.find(n=>n.textContent?.startsWith("#1 ·"));
+  assert.equal(link.href,"https://example.org/transactions/show/42");
+  assert.equal(link.target,"_blank");
+  assert.ok(nodes.some(n=>n.textContent?.includes("journal_id:2")));
+  assert.ok(nodes.some(n=>n.textContent==="Compare again"));
+  assert.ok(!nodes.some(n=>/duplicate loan|entire difference|Show calculation|^One transaction$|^Two transactions$|How many/i.test(n.textContent)));
   selection.count=0;
   selection.net=0n;
   selection.notify();

@@ -153,3 +153,5 @@
 #findings button, #findings > a, #opening-check button { margin: .45rem .6rem .45rem 0; }
 #opening-check { background: #fff4ce; padding: 1rem; border-radius: .45rem; }
 #selection-preview { font-weight: 600; }
+#findings small { display: block; overflow-wrap: anywhere; }
+#findings td:first-child { overflow-wrap: anywhere; }

@@ -76,18 +76,34 @@ export function renderFindings(root,bank,check,options,selection,comparison) {
     b.type = "button";
     b.onclick = action;
   };
-  function show(parent,e,label) {
-    const row = add(parent,"p",[label,e.date,money(units(e.amount)),e.description,e.type,
-      e.counterpartyName,e.counterpartyType].filter(Boolean).join(" · ") + " · ");
+  function transaction(parent,e) {
+    const label = "#" + e.journal + " · " + e.description;
     if (check.fireflyUrl && /^\d+$/.test(e.groupId)) {
-      const link = add(row,"a","Review in Firefly III");
+      const link = add(parent,"a",label);
       link.href = check.fireflyUrl + "/transactions/show/" + e.groupId;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
-      row.append(" or ");
+    } else {
+      add(parent,"span",label);
+      add(parent,"small","Search Firefly III for journal_id:" + e.journal);
     }
-    row.append("search ");
-    add(row,"code","journal_id:" + e.journal);
+  }
+  function comparisonTable(box,entry,related) {
+    const table = add(box,"table","");
+    const head = add(add(table,"thead",""),"tr","");
+    add(head,"th","Firefly transaction");
+    add(head,"th","Bank CSV");
+    const body = add(table,"tbody","");
+    function row(e,status) {
+      const tr = add(body,"tr","");
+      const cell = add(tr,"td","");
+      cell.setAttribute("data-label","Firefly transaction");
+      transaction(cell,e);
+      if (e.date !== entry.date) add(cell,"small",e.date);
+      add(tr,"td",status).setAttribute("data-label","Bank CSV");
+    }
+    for (const match of related) row(match.entry,"Found");
+    row(entry,"Not found");
   }
   if (f.journals.size !== comparison.journals.size ||
       [...f.journals].some(([line,id]) => comparison.journals.get(line) !== id) ||
@@ -127,56 +143,31 @@ export function renderFindings(root,bank,check,options,selection,comparison) {
       (f.opening < 0n ? " above" : " below") + " the calculated bank balance. Compare the previous statement with Firefly’s earlier history.");
     if (f.overlap) {
       note("Opening-day activity accounts for this amount. Check whether it was already included in the starting balance.");
-      for (const e of f.overlap.slice(0,5)) show(root,e,"Opening day");
+      for (const e of f.overlap.slice(0,5)) transaction(add(root,"p",e.date + " · " + money(units(e.amount)) + " · "),e);
     }
   }
   if (f.possible) note("Review possible matches below. If the amount and reference agree but the wording differs, check the description in Firefly before comparing again. These rows are excluded.");
   if (f.boundary) note("A match crosses the balance cutoff. Check posting dates before importing.");
   const ordered = [...f.extra].sort((a,b) => b.related.length - a.related.length);
-  for (const {entry,related,loan} of ordered.slice(0,10)) {
+  for (const {entry,related} of ordered.slice(0,10)) {
     const box = add(root,"details","");
     box.open = f.extra.length <= 2;
-    const heading = "Transaction to review";
-    add(box,"summary",heading + " · " + entry.date + " · " + money(units(entry.amount)));
-    if (entry.date > options.balanceDate) add(box,"p","After the balance cutoff. Excluded from this calculation.");
+    add(box,"summary","Transaction to review · " + entry.date + " · " + money(units(entry.amount)));
     if (related.length === 1) {
-      add(box,"p","Two Firefly transactions have the same amount. Only one matched a CSV row.");
-    }
-    for (const {entry:e,line} of related) show(box,e,"CSV line " + line);
-    show(box,entry,"No CSV match");
-    if (related.length) {
-      const answer = add(box,"p","");
-      const single = related.length === 1;
-      add(box,"strong",single ? "How many of these transactions appear on your bank statement?" :
-        "Check each reference against the bank statement. Up to three similar entries are shown.");
-      if (single) {
-        const controls = add(box,"div","");
-        button(controls,"One transaction",() => {
-          answer.textContent = "Compare the account names and references with your statement before correcting either entry in Firefly." +
-            (loan ? " Check whether #" + loan.debt + " and #" + loan.expense + " represent the same payment." : "");
-        });
-        button(controls,"Two transactions",() => {
-          answer.textContent = "Check whether the CSV includes both transactions. If one is missing, export the full date range and compare again.";
-        });
-        box.append(answer);
-      }
+      const kind = units(entry.amount) < 0n ? "withdrawals" : units(entry.amount) > 0n ? "deposits" : "transactions";
+      add(box,"p","Firefly III shows two " + kind + " for the same amount. Only one matched your bank CSV.");
+    } else if (related.length) {
+      add(box,"p","One Firefly transaction has no CSV match. Up to three similar transactions are shown for comparison.");
     } else {
-      add(box,"p",units(entry.amount) > 0n
-        ? "Confirm this credit posted. If temporary, check for a reversal before making changes."
-        : "Check the account and posting date. If this appears on the statement, check your CSV coverage.");
+      add(box,"p","Rocketfly III couldn’t find this Firefly transaction in your bank CSV.");
     }
+    comparisonTable(box,entry,related);
+    if (entry.date > options.balanceDate) add(box,"p","This transaction falls after the closing balance date.");
   }
   if (ordered.length > 10) note("See In Firefly only below for the complete list.");
-  if (f.residual != null) {
-    const math = add(root,"details","");
-    add(math,"summary","Show calculation");
-    for (const [label,n] of [["Opening gap",f.opening],["All missing bank rows",f.missingNet],
-      ["Impact of Firefly-only entries on the gap",f.adjustments],["Unexplained",f.residual]]) {
-      add(math,"div",label + " · " + money(n));
-    }
-    if (f.residual) note("Compare a shorter period" + (f.first ? " around " + f.first : "") +
-      " to investigate the unexplained difference of " + money(f.residual) + ".");
-  }
+  if (ordered.length) note("Check your bank statement. Correct any errors in Firefly III or upload an updated bank CSV, then compare again.");
+  if (f.residual) note("Compare a shorter period" + (f.first ? " around " + f.first : "") +
+    " to investigate the unexplained difference of " + money(f.residual) + ".");
   if (check.bankClose == null || options.balanceDate !== options.end) {
     note("To verify through " + options.end + ", enter that day’s posted bank balance, excluding pending transactions.");
     button(root,"Enter posted balance",() => document.getElementById("closing").focus());
