@@ -111,6 +111,9 @@
         <details id="possible-matches" hidden><summary></summary><p>These bank rows may already be in Firefly. Compare each row with the listed Firefly entry to see whether they are the same transaction.</p><ul></ul></details>
         <details id="ledger-only" hidden><summary>In Firefly only</summary><p>These transactions appear in the selected Firefly account. We found no matching row in this CSV. Check whether they appear on your bank statement.</p><ul></ul></details>
         <section id="export-panel" hidden>
+          <label>Audit short name (1–20 letters, digits or hyphens) <input id="audit-name" maxlength="20" pattern="[A-Za-z0-9-]{1,20}" autocomplete="off"></label>
+          <button type="button" id="audit-tag-preview">Preview audit tag</button>
+          <p id="audit-tag-status" role="status"></p>
           <h3 id="import-heading" tabindex="-1"></h3>
           <details id="guide-progress"><summary>View reconciliation steps</summary><ol id="guide-steps"></ol></details>
           <p id="guide-later"></p>
