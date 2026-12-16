@@ -15,7 +15,7 @@ export async function api(path, method = "GET", body) {
   }
   if (!response.ok) {
     const messages = {400: "Check the values and try again.", 403: "Access denied.", 409: "This name is already used, or the role is assigned to a profile."};
-    throw new Error(messages[response.status] || "The request failed. Try again.");
+    throw Object.assign(new Error(messages[response.status] || "The request failed. Try again."), {status:response.status});
   }
   return response.headers.get("content-type")?.includes("application/json") ? response.json() : null;
 }

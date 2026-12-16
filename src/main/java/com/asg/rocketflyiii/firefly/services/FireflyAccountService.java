@@ -41,8 +41,8 @@ public class FireflyAccountService {
         return FireflyPage.collect(page -> client.getAccountsPage(type, page));
     }
 
-    public void requireAuditableAccount(long id, LocalDate date) {
-        auditableAccount(id, date);
+    public String openingDate(long id, LocalDate date) {
+        return auditableAccount(id, date).path("opening_balance_date").asText("");
     }
 
     private JsonNode auditableAccount(long id, LocalDate date) {
@@ -54,7 +54,8 @@ public class FireflyAccountService {
         return account;
     }
 
-    public record LedgerEntry(String journal, String date, String description, String currency, String amount, String counterpartyId) {}
+    public record LedgerEntry(String journal, String date, String description, String currency, String amount,
+            String counterpartyId, String groupId, String type, String counterpartyName, String counterpartyType) {}
 
     public List<LedgerEntry> ledger(long id, LocalDate start, LocalDate end, Scope scope) {
         String owner = Long.toString(id);
@@ -92,8 +93,13 @@ public class FireflyAccountService {
                         if (outgoing) amount = incoming ? BigDecimal.ZERO : amount.negate();
                         if (!date.isBefore(start) && !date.isAfter(end)) {
                             String other = split.path(outgoing ? "destination_id" : "source_id").asText("");
+                            boolean visible = scope.allows("account", other);
+                            String side = outgoing ? "destination_" : "source_";
                             entries.add(new LedgerEntry(journal, date.toString(), split.path("description").asText(""),
-                                    currency, amount.toPlainString(), scope.allows("account", other) ? other : null));
+                                    currency, amount.toPlainString(), visible ? other : null,
+                                    scope.admin() ? groupId : null, split.path("type").asText(""),
+                                    visible ? split.path(side + "name").asText("") : null,
+                                    visible ? split.path(side + "type").asText("") : null));
                         }
                     } catch (NumberFormatException | java.time.DateTimeException ex) {
                         throw incomplete();

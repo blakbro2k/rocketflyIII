@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {parseCsv} from "../src/main/resources/static/bank-csv.js";
-import {exportSelection, importFiles, repeatGroups} from "../src/main/resources/static/reconciliation-export.js";
+import {importStage, exportSelection, importFiles, repeatGroups} from "../src/main/resources/static/reconciliation-export.js";
 
 test("Standard export pairs the selected bank rows with importer v3 roles", () => {
   const base = {problems:[], date:"2025-01-03", description:'Store, "Main"\nBranch', amount:-123456789n};
@@ -52,4 +52,22 @@ test("Possible matches and ordinary rows cannot enter the verified batch", () =>
   const {results} = reconcile(bank,[{...bank[0],description:"Other",journal:10}],"2025-03-01","2025-03-31",2);
   assert.deepEqual(repeatGroups(repeated,results),[]);
   assert.throws(()=>importFiles([{...repeated[0],repeat:false}],account,true));
+});
+
+test("Repeat verification requires a fresh comparison with no outstanding standard rows", () => {
+  const rows = [1,2,3,4].map(line => ({line,problems:[],repeat:line>2,repeatGroup:"pair"}));
+  const results = new Map(rows.map(row=>[row.line,"No Firefly match found"]));
+  const first = importStage(rows,results);
+  assert.equal(first.held,2);
+  assert.deepEqual(first.groups,[]);
+  const selected = new Set(first.eligible);
+  selected.clear();
+  assert.deepEqual(importStage(rows,results).groups,[]);
+  results.set(1,"Matched · Firefly #1");
+  assert.deepEqual(importStage(rows,results).groups,[]);
+  results.set(2,"Matched · Firefly #2");
+  assert.deepEqual(importStage(rows,results).groups[0].missing,rows.slice(2));
+  assert.equal(importStage(rows.slice(2),results).groups.length,1);
+  results.set(2,"No Firefly match found");
+  assert.deepEqual(importStage(rows,results).groups,[]);
 });

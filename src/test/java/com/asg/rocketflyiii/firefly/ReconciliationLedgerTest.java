@@ -22,7 +22,7 @@ class ReconciliationLedgerTest {
     private FireflyPage page(int number, int total, int group) {
         var row = json.readTree("""
                 {"id":"%d","attributes":{"transactions":[{"date":"2025-01-31","source_id":"1",
-                "destination_id":"2","transaction_journal_id":"%d","amount":"50","currency_code":"USD"}]}}
+                "destination_id":"2","destination_name":"Private","destination_type":"Asset","transaction_journal_id":"%d","amount":"50","currency_code":"USD"}]}}
                 """.formatted(group, group));
         return new FireflyPage(List.of(row), new FireflyMeta(new FireflyPagination(total, 1, 1, number, 2)));
     }
@@ -37,6 +37,9 @@ class ReconciliationLedgerTest {
         var entries = service.ledger(1, date, date, new Scope(false, Set.of()));
         assertEquals(2, entries.size());
         assertNull(entries.getFirst().counterpartyId());
+        assertNull(entries.getFirst().counterpartyName());
+        assertNull(entries.getFirst().counterpartyType());
+        assertNull(entries.getFirst().groupId());
         assertEquals("-50", entries.getFirst().amount());
         assertThrows(ResponseStatusException.class, () -> service.ledger(1, date, date, new Scope(false, Set.of())));
         assertThrows(ResponseStatusException.class, () -> service.ledger(1, date, date, new Scope(false, Set.of())));

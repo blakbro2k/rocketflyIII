@@ -235,6 +235,9 @@ class ProfileAccessTest {
         for (var grants : List.of(Set.of(new AccessStore.Grant("account", "101")),
                 Set.of(AccessStore.Grant.RECONCILIATION))) {
             store.saveRole(role.id(), new AccessStore.RoleInput("Family", grants));
+            mvc.perform(get(audit + "/history").session(family)).andExpect(status().isForbidden());
+            mvc.perform(withToken(post(audit + "/history").contentType("application/json").content("{}"), family))
+                    .andExpect(status().isForbidden());
             mvc.perform(get(audit + "/ledger").param("start", day).param("end", day).session(family))
                     .andExpect(status().isForbidden());
             mvc.perform(get(audit).param("start", day).param("end", day).session(family))
@@ -246,6 +249,26 @@ class ProfileAccessTest {
                 .andExpect(status().isOk());
         mvc.perform(get("/api/accounts/102/reconciliation").param("start", day).param("end", day).session(family))
                 .andExpect(status().isForbidden());
+        var asOf = java.time.LocalDate.parse(day);
+        when(firefly.getDatedAccount(101, asOf)).thenReturn(json.readTree("""
+                {"type":"asset","currency_code":"USD","current_balance":"25.000000000000","current_balance_date":"2025-01-31T12:00:00Z"}
+                """));
+        when(firefly.getDatedAccount(101, asOf.minusDays(1))).thenReturn(json.readTree("""
+                {"type":"asset","currency_code":"USD","current_balance":"25.000000000000","current_balance_date":"2025-01-30T12:00:00Z"}
+                """));
+        when(firefly.getAccountTransactions(101, asOf, asOf, 1)).thenReturn(
+                new FireflyPage(List.of(), new FireflyMeta(new FireflyPagination(0, 0, 50, 1, 1))));
+        String payload = """
+                {"start":"2025-01-31","end":"2025-01-31","currency":"USD","tolerance":0,"closing":"25","rows":[]}
+                """;
+        mvc.perform(withToken(post(audit + "/history").contentType("application/json").content(payload), family))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("Reconciled"));
+        mvc.perform(withToken(post(audit + "/history").contentType("application/json")
+                        .content(payload.replace("\"25\"", "null")), family))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("Needs review"));
+        mvc.perform(get(audit + "/history").session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.recent[0].outcome").value("Needs review"))
+                .andExpect(jsonPath("$.lastSuccess.outcome").value("Reconciled"));
         verifySubscriptionGrants(admin, family, role.id());
         mvc.perform(get("/api/accounts/12/activity?month=2026-11").session(family))
                 .andExpect(status().isForbidden());

@@ -36,3 +36,25 @@ CREATE TABLE IF NOT EXISTS rf_recovery (
     version BIGINT NOT NULL,
     expires BIGINT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS rf_reconciliation (
+    run_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    account_id BIGINT NOT NULL,
+    username VARCHAR(64) NOT NULL,
+    checked_at BIGINT NOT NULL,
+    period_start DATE NOT NULL,
+    period_end DATE NOT NULL,
+    balance_date DATE NOT NULL,
+    currency VARCHAR(16) NOT NULL,
+    tolerance INT NOT NULL,
+    bank_rows INT NOT NULL,
+    matched INT NOT NULL,
+    possible INT NOT NULL,
+    additional INT NOT NULL,
+    bank_close DECIMAL(50,8),
+    ledger_close DECIMAL(50,8),
+    bank_open DECIMAL(50,8),
+    ledger_open DECIMAL(50,8),
+    outcome VARCHAR(24) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS rf_account_runs ON rf_reconciliation(account_id, run_id);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseCsv, preview, displayMoney } from "../src/main/resources/static/bank-csv.js";
+import { parseCsv, preview, displayMoney, closingCandidate, recommendDate } from "../src/main/resources/static/bank-csv.js";
 
 const audit = {start:"2025-01-01",end:"2025-01-31",format:"MDY",number:"1234",currency:"USD"};
 const map = {date:0,description:1,amount:2};
@@ -43,4 +43,36 @@ test("custom numeric date formats preserve order and reject invalid dates", () =
   }
   assert.throws(()=>run("a,b,c",map,{...audit,format:"DD/DD/YYYY"}),/pattern/);
   assert.equal(run("a,b,c\n31.02.2025,x,2",map,{...audit,format:"DD.MM.YYYY"}).rows[0].problems.length,1);
+});
+
+test("Closing balance follows bank order in either direction including same-day rows", () => {
+  const lines = ["12/31/2024,Prior,1,100","1/1/2025,Store,-10,90","1/1/2025,Fee,-5,85","1/4/2025,Pay,20,105"];
+  for (const data of [lines,[...lines].reverse()]) {
+    const records = parseCsv("Date,Description,Amount,Balance\n" + data.join("\n"));
+    const {rows} = preview(records,map,audit);
+    assert.deepEqual(closingCandidate(records,rows,3),{date:"2025-01-04",value:"105.00"});
+    assert.equal(closingCandidate(records,rows,undefined),null);
+  }
+});
+
+test("Inconsistent or unavailable running balances require manual input", () => {
+  for (const value of ["99","", "bad"]) {
+    const records = parseCsv("date,memo,amount,balance\n1/1/2025,Store,-10,90\n1/2/2025,Fee,-5," + value);
+    assert.equal(closingCandidate(records,preview(records,map,audit).rows,3),null);
+  }
+});
+
+test("Running balances favor a consistent date over the currently mapped column", () => {
+  const records = parseCsv("Effective Date,Description,Amount,Posting Date,Balance\n1/3/2025,A,10,1/1/2025,10\n1/2/2025,B,5,1/2/2025,15\n1/4/2025,C,-1,1/3/2025,14");
+  const choice = recommendDate(records,{...map,balance:4,posted:3},audit);
+  assert.equal(choice.index,3);
+  assert.equal(choice.verified,true);
+  assert.equal(recommendDate(records,{...map,posted:3},audit).verified,false);
+  records[2].fields[4]="999";
+  assert.equal(recommendDate(records,{...map,balance:4},audit),null);
+});
+
+test("Do not replace a verified selection when multiple dates agree", () => {
+  const records = parseCsv("Effective Date,Description,Amount,Posting Date,Balance\n1/1/2025,A,10,1/1/2025,10\n1/2/2025,B,5,1/2/2025,15");
+  assert.equal(recommendDate(records,{...map,balance:4},audit).index,0);
 });

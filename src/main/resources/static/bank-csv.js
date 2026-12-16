@@ -57,7 +57,7 @@ function dateReader(format) {
 }
 
 const unit = 100000000n;
-function amount(raw) {
+export function amount(raw) {
   const match = /^([+-]?)(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d{1,8}))?$/.exec(raw);
   if (!match || raw.length > 48) throw Error("Invalid amount (use a decimal point)");
   return (match[1] === "-" ? -1n : 1n) *
@@ -135,3 +135,51 @@ export const errorExplanations = {
   "Invalid amount": "The amount must be numeric. Use a decimal point for fractional amounts.",
   "Invalid debit and credit": "Provide a debit or a credit. Use nonnegative values and leave the other field blank or zero."
 };
+
+// Only trust a running balance when the dates and every signed movement agree.
+export function closingCandidate(records, rows, column) {
+  if (column == null) return null;
+  try {
+    const points = rows.map((row, i) => ({...row, balance:records[i+1].fields[column]}))
+      .filter(row => !row.outside).map(row => ({...row, balance:amount(row.balance.trim())}));
+    if (!points.length || points.some(row => row.problems.length)) return null;
+    const consistent = list => list.every((row,i) => !i ||
+      (row.date >= list[i-1].date && list[i-1].balance + row.amount === row.balance));
+    const reverse = [...points].reverse();
+    const forwardOk = consistent(points), reverseOk = consistent(reverse);
+    if (!forwardOk && !reverseOk) return null;
+    if (forwardOk && reverseOk && points[0].balance !== points.at(-1).balance) return null;
+    const last = (forwardOk ? points : reverse).at(-1);
+    return {date:last.date, value:displayMoney(last.balance)};
+  } catch { return null; }
+}
+
+// Compare the same complete set of rows so a date cannot win by excluding activity.
+export function recommendDate(records,map,audit) {
+  if (records.length < 2) return null;
+  const priority = ["posting date","posted date","post date","transaction date","date","effective date","authorization date"];
+  const reserved = new Set(Object.entries(map).filter(([role]) => !["posted","date"].includes(role)).map(([,i]) => i));
+  const dates = records[0].fields.map((header,index) => {
+    const name = header.trim().toLowerCase().replace(/[_-]+/g," ");
+    const rank = priority.indexOf(name);
+    return {index,header:header.trim(),rank:rank < 0 ? priority.length : rank,known:rank >= 0};
+  }).filter(d => !reserved.has(d.index) && (d.known || d.index === map.date || d.index === map.posted ||
+    /\bdate\b/i.test(d.header))).sort((a,b) => a.rank-b.rank);
+  if (!dates.length || dates.length > 12) return null;
+  if (map.balance == null || !audit.format || records.length < 3 ||
+      map.description == null || (map.amount == null && (map.debit == null || map.credit == null))) {
+    return dates[0].known && dates[0].index !== map.date ? {...dates[0],verified:false} : null;
+  }
+  const valid = [];
+  for (const candidate of dates) {
+    try {
+      const {rows} = preview(records,{...map,date:candidate.index,posted:undefined},
+        {...audit,start:"0001-01-01",end:"9999-12-31"});
+      if (closingCandidate(records,rows,map.balance)) valid.push(candidate);
+    } catch {
+      // The normal preview handles invalid formats and incomplete mappings.
+    }
+  }
+  const best = valid.find(d => d.index === map.date) || valid[0];
+  return best ? {...best,verified:true} : null;
+}

@@ -1,5 +1,7 @@
-import { parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
-import { exportSelection, repeatGroups, importFiles } from "./reconciliation-export.js";
+import {setupGuide,targetBalance} from "./reconciliation-guide.js";
+import { checkAccount, loadHistory, verify } from "./reconciliation-history.js";
+import { recommendDate, closingCandidate, parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
+import { importStage, importFiles } from "./reconciliation-export.js";
 import { reconcile } from "./reconcile-ledger.js";
 import { api } from "./access-ui.js";
 import { monthPicker } from "./settings.js";
@@ -17,10 +19,27 @@ start.value = monthPicker.value + "-01";
 end.value = monthPicker.value + "-" + new Date(year, month, 0).getDate();
 end.min = start.value;
 
+const openingCheck = document.getElementById("opening-check");
+function continueUpload() {
+  openingCheck.hidden = true;
+  upload.hidden = false;
+  document.getElementById("upload-heading").focus();
+}
+document.getElementById("zero-start").onclick = () => {
+  status.dataset.zeroStart = "true";
+  status.textContent += " · Zero start confirmed for this comparison";
+  continueUpload();
+};
+document.getElementById("existing-start").onclick = () => {
+  document.getElementById("opening-help").hidden = false;
+};
+document.getElementById("retry-opening").onclick = () => form.requestSubmit();
+
 let revision = 0;
 form.addEventListener("input", () => {
   revision++;
   end.min = start.value;
+  openingCheck.hidden = true;
   upload.hidden = true;
   resetCsv();
   status.textContent = "";
@@ -31,16 +50,24 @@ form.addEventListener("submit", async event => {
   event.preventDefault();
   const current = ++revision;
   next.disabled = true;
+  openingCheck.hidden = true;
   upload.hidden = true;
   resetCsv();
+  delete status.dataset.zeroStart;
   status.textContent = "Checking account and dates…";
   try {
     const dates = new URLSearchParams({start: start.value, end: end.value});
     const audit = await api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation?" + dates);
     if (current !== revision) return;
     status.textContent = account.selectedOptions[0].text + " · " + audit.start + " through " + audit.end;
-    upload.hidden = false;
-    document.querySelector("#upload-heading").focus();
+    if (!audit.openingDate) {
+      openingCheck.hidden = false;
+      byId("opening-help").hidden = true;
+      byId("zero-start").focus();
+      return;
+    }
+    status.textContent += " · Opening balance found " + audit.openingDate.slice(0,10);
+    continueUpload();
   } catch (error) {
     if (current === revision) status.textContent = error.message;
   } finally {
@@ -56,8 +83,12 @@ let comparison, comparisonVersion = 0;
 function clearComparison() {
   comparisonVersion++;
   comparison = null;
+  byId("account-warning").hidden = true;
+  byId("verification").hidden = true;
+  byId("findings").hidden = true;
+  byId("findings").replaceChildren();
   byId("export-panel").hidden = true;
-  byId("export-guide").hidden = true;
+  byId("comparison-status").hidden = false;
   byId("verified-rows").replaceChildren();
   byId("export-rows").replaceChildren();
   byId("export-status").textContent = "";
@@ -68,19 +99,19 @@ function clearComparison() {
   byId("ledger-only").querySelector("ul").replaceChildren();
 }
 const labels = {
-  date:"Transaction date", posted:"Posting date (optional)", description:"Description",
+  date:"Reconciliation date", posted:"Secondary date (optional)", description:"Description",
   amount:"Amount", debit:"Debit / money out", credit:"Credit / money in",
-  currency:"Posted currency (optional)", account:"Statement account number (optional)"
+  balance:"Running balance (optional)", currency:"Posted currency (optional)", account:"Statement account number (optional)"
 };
 const roleGroups = [
   ["Required", ["date", "description"]],
   ["Required amount — signed or debit and credit", ["amount", "debit", "credit"]],
-  ["Optional", ["posted", "currency", "account"]]
+  ["Optional", ["posted", "currency", "account", "balance"]]
 ];
 const aliases = {
   date:["date","transaction date","effective date"], posted:["posting date","post date"], description:["description","memo"],
   amount:["amount","signed amount"], debit:["debit","withdrawal"], credit:["credit","deposit"],
-  currency:["currency","currency code"], account:["account number","statement account number"]
+  balance:["balance","running balance"], currency:["currency","currency code"], account:["account number","statement account number"]
 };
 function resetCsv() {
   clearComparison();
@@ -101,6 +132,49 @@ function syncDateFormat() {
   byId("custom-format").required = custom;
 }
 byId("format").addEventListener("change", syncDateFormat);
+function auditOptions() {
+  const choice = account.selectedOptions[0];
+  return {start:start.value,end:end.value,number:choice.dataset.number,currency:choice.dataset.currency,
+    reverse:byId("reverse").checked,format:byId("format").value === "custom" ? byId("custom-format").value : byId("format").value};
+}
+
+function dateAdvice() {
+  const advice = byId("date-advice");
+  byId("columns").before(advice);
+  advice.hidden = true;
+  if (!records.length) return;
+  const controls = [...byId("columns").querySelectorAll("select")];
+  const map = {};
+  for (const [i,control] of controls.entries()) {
+    if (!control.value) continue;
+    if (control.value in map) return;
+    map[control.value] = i;
+  }
+  const best = recommendDate(records,map,auditOptions());
+  if (!best) return;
+  const selected = best.index === map.date;
+  const name = best.header || "Column " + (best.index+1);
+  const message = best.verified
+    ? (selected ? name + " agrees with your running balances." :
+      "Use " + name + " for reconciliation. Its dates agree with your running balances.")
+    : "Based on the column names, try " + name + " for reconciliation. Running balances haven’t been verified.";
+  advice.querySelector("span").textContent = message;
+  const apply = byId("apply-date");
+  apply.hidden = selected;
+  apply.textContent = "Use " + name;
+  apply.onclick = () => {
+    const refresh = !result.hidden;
+    if (map.date != null) controls[map.date].value = "";
+    controls[best.index].value = "date";
+    controls[best.index].dispatchEvent(new Event("input",{bubbles:true}));
+    updateRequirements();
+    dateAdvice();
+    if (refresh) updatePreview();
+  };
+  advice.hidden = false;
+}
+mapping.addEventListener("change",dateAdvice);
+
 function updateRequirements() {
   const assigned = new Map();
   byId("columns").querySelectorAll("select").forEach((select, index) => {
@@ -140,6 +214,7 @@ function readColumns() {
   clearComparison();
   mappingError.textContent = "";
   records = [];
+  byId("date-advice").hidden = true;
   byId("requirements").hidden = true;
   byId("columns").replaceChildren();
   result.hidden = true;
@@ -173,6 +248,7 @@ function readColumns() {
       byId("columns").append(label);
     });
     updateRequirements();
+    dateAdvice();
     byId("requirements").hidden = false;
     feedback.textContent = "";
   } catch (error) { feedback.textContent = error.message; }
@@ -309,8 +385,30 @@ function updatePreview() {
       if (role in map) throw Error("Choose only one column for " + labels[role] + ".");
       map[role] = index;
     });
-    report = preview(records,map,{start:start.value,end:end.value,format:byId("format").value === "custom" ? byId("custom-format").value : byId("format").value,
-      number:choice.dataset.number,currency,reverse:byId("reverse").checked});
+    report = preview(records,map,auditOptions());
+    dateAdvice();
+    const candidate = closingCandidate(records, report.rows, map.balance);
+    report.candidate = candidate;
+    const hint = byId("date-advice");
+    if (!candidate && map.balance != null && !hint.hidden && !byId("apply-date").hidden) {
+      byId("preview-heading").after(hint);
+    } else {
+      byId("columns").before(hint);
+    }
+    const dates = report.rows.filter(row => !row.outside && !row.problems.length).map(row => row.date).sort();
+    const latest = dates.at(-1) || start.value;
+    report.evidenceStart = dates[0];
+    report.evidenceEnd = dates.at(-1);
+    const targetDate = byId("balance-date");
+    targetDate.min = latest;
+    targetDate.max = end.value;
+    byId("closing-label").textContent = "Posted bank balance (" + currency + ")";
+    byId("reset-target").hidden = !candidate;
+    byId("target-edit").querySelector("summary").textContent = candidate ? "Change target balance" : "Enter a posted balance";
+    byId("target-edit").open = !candidate;
+    byId("closing").value = "";
+    targetDate.value = candidate?.date || latest;
+    describeTarget();
     const errors = report.rows.filter(r => r.problems.length).length;
     const outside = report.rows.filter(r => r.outside).length;
     feedback.textContent = errors + " rows with errors · " + outside + " outside the audit period";
@@ -346,7 +444,7 @@ function updatePreview() {
       term.textContent = label;
       detail.textContent = " – " + reviewExplanations[label];
       if (label === "Repeated occurrence" || label === "Outside audit period") entry.className = "warning";
-      if (label === "Repeated occurrence") detail.textContent = " – " + repeats + " rows share transaction details. Included in preview totals. The standard export skips these rows. Verify legitimate repeats separately after comparing.";
+      if (label === "Repeated occurrence") detail.textContent = " – " + repeats + " rows share transaction details. Included in preview totals. The standard export skips these rows. Complete any standard import first, then compare again to verify repeats.";
       entry.append(term, detail);
       legend.append(entry);
     }
@@ -359,9 +457,41 @@ function updatePreview() {
   } catch (error) { report = null; result.hidden = true; feedback.textContent = ""; mappingError.textContent = error.message; }
 }
 
-byId("tolerance").addEventListener("input", () => {
+function target() {
+  return targetBalance(report.candidate,byId("closing").value,byId("balance-date").value,report.evidenceEnd || end.value);
+}
+function describeTarget() {
+  const {closing,balanceDate} = target();
+  const manual = !!byId("closing").value.trim();
+  let scope = byId("effective-audit-scope");
+  if (!scope) {
+    scope = document.createElement("p");
+    scope.id = "effective-audit-scope";
+    byId("target-summary").after(scope);
+  }
+  scope.textContent = report.evidenceStart ? "Requested: " + start.value + " through " + end.value +
+    " · Effective audit: " + report.evidenceStart + " through " + balanceDate +
+    " (start inferred from first CSV transaction). Dates outside this scope remain unverified. Confirm the CSV contains all activity within this interval." : "No valid CSV transactions in the requested period.";
+  byId("target-summary").textContent = closing == null
+    ? "No verified CSV balance. Enter a posted balance to check the ending balance, or leave it blank to compare transactions only."
+    : account.selectedOptions[0].dataset.currency + " " + closing + " on " + balanceDate +
+      (manual ? " · Entered manually." : " · From your bank CSV.") +
+      " Rocketfly III will check Firefly against this balance." +
+      (balanceDate < end.value ? " Later dates will remain unverified." : "");
+}
+byId("reset-target").onclick = () => {
+  byId("closing").value = "";
+  byId("balance-date").value = report.candidate.date;
+  byId("closing").dispatchEvent(new Event("input",{bubbles:true}));
+  byId("target-edit").open = false;
+};
+byId("compare").addEventListener("invalid",event => {
+  if (event.target.closest("#target-edit")) byId("target-edit").open=true;
+},true);
+account.addEventListener("change", loadHistory);
+byId("compare").addEventListener("input", () => {
   clearComparison();
-  if (report) renderPage();
+  if (report) { report.standardLines = null; describeTarget(); renderPage(); }
 });
 byId("compare").addEventListener("submit", async event => {
   event.preventDefault();
@@ -374,7 +504,14 @@ byId("compare").addEventListener("submit", async event => {
     return;
   }
   const tolerance = Number(byId("tolerance").value);
-  const params = new URLSearchParams({start:start.value, end:end.value, tolerance});
+  const checkpoint = target();
+  const effectiveStart = report.evidenceStart;
+  const effectiveEnd = checkpoint.balanceDate;
+  if (!effectiveStart || effectiveEnd < report.evidenceEnd || effectiveEnd > end.value) {
+    message.textContent = "Provide valid CSV activity and a closing date on or after the last included transaction, within the requested period.";
+    return;
+  }
+  const params = new URLSearchParams({start:effectiveStart, end:effectiveEnd, tolerance});
   message.textContent = "Reading Firefly account history…";
   try {
     const entries = await api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/ledger?" + params);
@@ -382,7 +519,7 @@ byId("compare").addEventListener("submit", async event => {
     const bank = report.rows.filter(row => !row.outside).map(row => ({
       line:row.line, date:row.date, description:row.description, amount:displayMoney(row.amount), currency
     }));
-    comparison = reconcile(bank,entries,start.value,end.value,tolerance);
+    comparison = reconcile(bank,entries,effectiveStart,effectiveEnd,tolerance);
     const outcomes = [...comparison.results.values()];
     const matched = outcomes.filter(text=>text.startsWith("Matched")).length;
     const missing = outcomes.filter(text=>text.startsWith("No Firefly match")).length;
@@ -390,11 +527,16 @@ byId("compare").addEventListener("submit", async event => {
     message.textContent = matched + " of " + outcomes.length + " bank rows matched. " +
       "No Firefly match found for " + missing + ". Possible matches to review: " + possibleCount +
       ". In Firefly only: " + comparison.unmatched.length + ".";
-    if (outcomes.length && !matched) message.textContent += " Check that the selected account and CSV belong together.";
+    if (checkAccount(outcomes.length, matched, comparison.unmatched.length)) {
+      byId("account-warning").hidden = false;
+      byId("account-reason").textContent = "Only " + matched + " of " + outcomes.length +
+        " rows matched " + account.selectedOptions[0].text + ". Confirm that " + csv.files[0].name +
+        " belongs to this account. Check the date range and amount signs before exporting.";
+    }
     const details = byId("ledger-only"), list = details.querySelector("ul");
     for (const entry of comparison.unmatched) {
       const item = document.createElement("li");
-      item.textContent = [entry.date, entry.description, entry.currency + " " + entry.amount, "Firefly #" + entry.journal].join(" · ");
+      item.textContent = [entry.date, entry.description, entry.currency + " " + entry.amount.replace(/(\.\d\d.*?)0+$/, "$1"), "Firefly #" + entry.journal].join(" · ");
       list.append(item);
     }
     details.querySelector("summary").textContent = "In Firefly only (" + comparison.unmatched.length + ")";
@@ -411,7 +553,9 @@ byId("compare").addEventListener("submit", async event => {
     possible.hidden = !possibleList.childElementCount;
     possible.open = possibleList.childElementCount <= 10;
     possible.querySelector("summary").textContent = "Possible matches to review (" + possibleList.childElementCount + ")";
-    prepareExport(bank, params, tolerance);
+    const selection = prepareExport(bank, params, tolerance);
+    void verify(bank, comparison, {start:effectiveStart, end:effectiveEnd, tolerance, currency,
+      ...checkpoint, requestedStart:start.value, requestedEnd:end.value}, () => version === comparisonVersion, selection);
     renderPage();
   } catch (error) {
     if (version === comparisonVersion) message.textContent = "Comparison unavailable. " + error.message;
@@ -419,8 +563,16 @@ byId("compare").addEventListener("submit", async event => {
 });
 
 function prepareExport(bank, params, tolerance) {
-  byId("export-guide").hidden = false;
-  const groups = repeatGroups(report.rows, comparison.results);
+
+  const {eligible,held,groups} = importStage(report.rows, comparison.results);
+  const standard = eligible.length > 0;
+  if (standard) report.standardLines = [...new Set([...(report.standardLines || []), ...eligible.map(row => row.line)])];
+  const completed = !standard && !!report.standardLines?.every(line => comparison.journals.has(line));
+  let guide;
+  byId("export-again").onclick = () => {
+    byId("compare").requestSubmit();
+    byId("compare").scrollIntoView();
+  };
   const approved = new Set();
   const repeatButtons = [byId("verified-csv"), byId("verified-json")];
   const verifiedList = byId("verified-rows");
@@ -452,22 +604,32 @@ function prepareExport(bank, params, tolerance) {
     item.append(label);
     verifiedList.append(item);
   }
-  const {eligible, held} = exportSelection(report.rows, comparison.results);
+
   const selected = new Set(eligible);
   const panel = byId("export-panel");
   const list = byId("export-rows");
   const buttons = [byId("export-csv"), byId("export-json")];
+  const selection = {notify:null};
   let selectionVersion = 0;
+
   function update() {
     selectionVersion++;
     byId("export-status").textContent = "";
     const net = [...approved].reduce((sum,row) => sum + row.amount, 0n);
     byId("verified-count").textContent = approved.size + " of " + held +
       " missing repeats selected · Net change " + account.selectedOptions[0].dataset.currency + " " + displayMoney(net);
+    selection.count = approved.size + selected.size;
+    selection.net = [...selected].reduce((total,row) => total + row.amount,net);
+    selection.netThrough = cutoff => [...selected, ...approved]
+      .filter(row => row.date <= cutoff).reduce((total,row) => total + row.amount,0n);
+    selection.approved = approved.size;
+    selection.notify?.();
+    guide?.reset();
     repeatButtons.forEach(button => { button.hidden = !approved.size; });
     byId("repeat-caution").hidden = !approved.size;
-    byId("export-count").textContent = selected.size + " missing rows selected for import." +
-      (held ? " " + held + " missing repeated rows held for separate review." : "");
+    byId("export-count").hidden = !standard;
+    byId("export-count").textContent = selected.size + " of " + eligible.length +
+      " standard transactions selected. Check the list before downloading.";
     buttons.forEach(button => { button.hidden = !selected.size; });
   }
   const fragment = document.createDocumentFragment();
@@ -489,24 +651,31 @@ function prepareExport(bank, params, tolerance) {
   byId("export-review").open = false;
   byId("export-review").hidden = !eligible.length;
   byId("export-help").hidden = !eligible.length;
-  panel.hidden = false;
+  selection.showGuide = () => {
+    if (!standard && !held) return;
+    guide = setupGuide({standard,held,completed,selection});
+    panel.hidden = false;
+  };
   update();
   for (const [index, ext] of ["csv","json"].entries()) {
     buttons[index].onclick = () => download(ext, false);
     repeatButtons[index].onclick = () => download(ext, true);
   }
+  return selection;
+
   async function download(ext, verified) {
     const version = comparisonVersion, selection = selectionVersion;
     const rows = report.rows.filter(row => (verified ? approved : selected).has(row));
-    if (!rows.length) return;
+    if (!rows.length || (verified && !groups.length)) return;
     try {
       const endpoint = "/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/ledger?";
       const ledger = await api(endpoint + params);
       if (version !== comparisonVersion || selection !== selectionVersion) return;
-      const fresh = reconcile(bank, ledger, start.value, end.value, tolerance);
+      const fresh = reconcile(bank, ledger, params.get("start"), params.get("end"), tolerance);
+      const standardOutstanding = verified && importStage(report.rows, fresh.results).eligible.length > 0;
       const changed = verified && groups.some(group => group.missing.some(row => approved.has(row)) &&
         group.rows.some(row => fresh.results.get(row.line) !== comparison.results.get(row.line)));
-      if (changed || rows.some(row => fresh.results.get(row.line) !== "No Firefly match found")) {
+      if (standardOutstanding || changed || rows.some(row => fresh.results.get(row.line) !== "No Firefly match found")) {
         clearComparison();
         renderPage();
         const message = byId("comparison-status");
@@ -523,10 +692,10 @@ function prepareExport(bank, params, tolerance) {
       }));
       const link = document.createElement("a");
       link.href = url;
-      link.download = "audit-" + choice.value + "-" + start.value + "_to_" + end.value + (verified ? "-verified-repeats." : "-standard.") + ext;
+      link.download = "audit-" + choice.value + "-" + params.get("start") + "_to_" + params.get("end") + (verified ? "-verified-repeats." : "-standard.") + ext;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      byId("export-status").textContent = link.download;
+      guide.downloaded(ext);
     } catch (error) {
       if (version === comparisonVersion) byId("export-status").textContent = error.message;
     }
@@ -543,6 +712,7 @@ try {
     account.add(option);
   }
   next.disabled = !account.options.length;
+  loadHistory();
   if (next.disabled) status.textContent = "No accessible asset or liability accounts.";
 } catch (error) {
   status.textContent = error.message;

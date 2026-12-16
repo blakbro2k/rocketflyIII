@@ -1,0 +1,72 @@
+// The CSV target is independent of the Firefly ledger. Never infer it from
+// Firefly's opening balance, since that could hide an opening discrepancy.
+export function targetBalance(candidate, value, date, end) {
+  if (value.trim()) return {closing:value.trim(),balanceDate:date};
+  return {closing:candidate?.value ?? null,balanceDate:candidate?.date ?? end};
+}
+
+export function guideSteps(standard, repeats, completed=false) {
+  const steps = [];
+  if (standard || completed) steps.push("Review missing transactions","Import standard files","Verify standard import");
+  if (repeats) steps.push("Confirm repeated transactions","Import verified repeats","Verify repeated transactions");
+  return steps;
+}
+
+export function guideStatus(check, findings) {
+  if (check.outcome === "Reconciled" || check.outcome === "Matched through CSV") return "verified";
+  if (findings.residual) return "discrepancy";
+  return "pending";
+}
+
+// Downloads only advance the instructions. Only a fresh comparison can
+// confirm an import or make the verified repeat batch available.
+export function setupGuide({standard,held,completed,selection}) {
+  const el = id => document.getElementById(id);
+  const steps = guideSteps(standard,held,completed);
+  const offset = completed ? 3 : 0;
+  let current = 0;
+  const files = new Set();
+  function render() {
+    const list = el("guide-steps");
+    list.replaceChildren();
+    steps.forEach((text,i) => {
+      const item = document.createElement("li");
+      item.textContent = (i < offset+current ? "✓ " : "") + text;
+      if (i === offset+current) item.setAttribute("aria-current","step");
+      list.append(item);
+    });
+    el("import-heading").textContent = "Step " + (offset+current+1) + " · " + steps[offset+current];
+    el("standard-review").hidden = current !== 0 || !standard;
+    el("verified-panel").hidden = current !== 0 || standard;
+    el("guide-continue").hidden = current !== 0;
+    el("guide-continue").disabled = !selection.count;
+    el("guide-continue").textContent = "Continue with " + selection.count + (selection.count === 1 ? " transaction" : " transactions");
+    el("guide-back").hidden = current === 0;
+    el("guide-back").textContent = current === 2 ? "Back to downloads" : "Change selection";
+    el("guide-files").hidden = current !== 1;
+    el("guide-verify").hidden = current !== 2;
+    el("guide-next").hidden = current !== 1 || files.size !== 2;
+    el("guide-later").hidden = current !== 0;
+    el("guide-later").textContent = standard && held
+      ? "After the standard import is verified, review " + held + " missing repeated transactions." : "";
+  }
+  function go(step) {
+    current = step;
+    render();
+    el("import-heading").focus();
+  }
+  el("guide-continue").onclick = () => { if (selection.count) go(1); };
+  el("guide-back").onclick = () => go(current-1);
+  el("guide-next").onclick = () => go(2);
+  render();
+  return {
+    reset() { files.clear(); current=0; render(); },
+    downloaded(ext) {
+      files.add(ext);
+      render();
+      el("export-status").textContent = files.size === 2
+        ? "Both downloads requested. Import this pair once in Firefly III Data Importer."
+        : "Now download the matching " + (ext === "csv" ? "JSON" : "CSV") + " file.";
+    }
+  };
+}

@@ -17,12 +17,14 @@ function groups(rows) {
 const dayNumber = date => Date.parse(date + "T00:00:00Z") / 86400000;
 export function reconcile(bank, ledger, start, end, tolerance) {
   const bankGroups = groups(bank), ledgerGroups = groups(ledger);
+  const journals = new Map(), possibleLines = new Set();
   const results = new Map(), used = new Set(), pending = new Set();
   function pair(bankRows, entries) {
     const count = Math.min(bankRows.length, entries.length);
     for (let i = 0; i < count; i++) {
       results.set(bankRows[i].line, "Matched · Firefly #" + entries[i].journal);
       used.add(entries[i].journal);
+      journals.set(bankRows[i].line, entries[i].journal);
     }
     bankRows.splice(0,count);
     entries.splice(0,count);
@@ -65,11 +67,14 @@ export function reconcile(bank, ledger, start, end, tolerance) {
       const examples = candidates.flatMap(item => item.examples).slice(0,5);
       const summary = "Possible match · Firefly #" + examples.join(", #") + (count > 5 ? "…" : "");
       for (const item of candidates) pending.add(item);
-      for (const row of rows) results.set(row.line,summary);
+      for (const row of rows) {
+        possibleLines.add(row.line);
+        results.set(row.line,summary);
+      }
     } else {
       for (const row of rows) results.set(row.line,"No Firefly match found");
     }
   }
   const unmatched = ledger.filter(e=>e.date >= start && e.date <= end && !used.has(e.journal) && !pending.has(buckets.get(bucket(e,dayNumber(e.date)))));
-  return {results,unmatched};
+  return {results,unmatched,journals,possibleLines};
 }
