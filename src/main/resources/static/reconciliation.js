@@ -395,7 +395,10 @@ function updatePreview() {
     } else {
       byId("columns").before(hint);
     }
-    const latest = report.rows.reduce((date,row) => !row.outside && row.date > date ? row.date : date,start.value);
+    const dates = report.rows.filter(row => !row.outside && !row.problems.length).map(row => row.date).sort();
+    const latest = dates.at(-1) || start.value;
+    report.evidenceStart = dates[0];
+    report.evidenceEnd = dates.at(-1);
     const targetDate = byId("balance-date");
     targetDate.min = latest;
     targetDate.max = end.value;
@@ -404,7 +407,7 @@ function updatePreview() {
     byId("target-edit").querySelector("summary").textContent = candidate ? "Change target balance" : "Enter a posted balance";
     byId("target-edit").open = !candidate;
     byId("closing").value = "";
-    targetDate.value = candidate?.date || end.value;
+    targetDate.value = candidate?.date || latest;
     describeTarget();
     const errors = report.rows.filter(r => r.problems.length).length;
     const outside = report.rows.filter(r => r.outside).length;
@@ -455,11 +458,20 @@ function updatePreview() {
 }
 
 function target() {
-  return targetBalance(report.candidate,byId("closing").value,byId("balance-date").value,end.value);
+  return targetBalance(report.candidate,byId("closing").value,byId("balance-date").value,report.evidenceEnd || end.value);
 }
 function describeTarget() {
   const {closing,balanceDate} = target();
   const manual = !!byId("closing").value.trim();
+  let scope = byId("effective-audit-scope");
+  if (!scope) {
+    scope = document.createElement("p");
+    scope.id = "effective-audit-scope";
+    byId("target-summary").after(scope);
+  }
+  scope.textContent = report.evidenceStart ? "Requested: " + start.value + " through " + end.value +
+    " · Effective audit: " + report.evidenceStart + " through " + balanceDate +
+    " (start inferred from first CSV transaction). Dates outside this scope remain unverified. Confirm the CSV contains all activity within this interval." : "No valid CSV transactions in the requested period.";
   byId("target-summary").textContent = closing == null
     ? "No verified CSV balance. Enter a posted balance to check the ending balance, or leave it blank to compare transactions only."
     : account.selectedOptions[0].dataset.currency + " " + closing + " on " + balanceDate +
@@ -492,7 +504,14 @@ byId("compare").addEventListener("submit", async event => {
     return;
   }
   const tolerance = Number(byId("tolerance").value);
-  const params = new URLSearchParams({start:start.value, end:end.value, tolerance});
+  const checkpoint = target();
+  const effectiveStart = report.evidenceStart;
+  const effectiveEnd = checkpoint.balanceDate;
+  if (!effectiveStart || effectiveEnd < report.evidenceEnd || effectiveEnd > end.value) {
+    message.textContent = "Provide valid CSV activity and a closing date on or after the last included transaction, within the requested period.";
+    return;
+  }
+  const params = new URLSearchParams({start:effectiveStart, end:effectiveEnd, tolerance});
   message.textContent = "Reading Firefly account history…";
   try {
     const entries = await api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/ledger?" + params);
@@ -500,7 +519,7 @@ byId("compare").addEventListener("submit", async event => {
     const bank = report.rows.filter(row => !row.outside).map(row => ({
       line:row.line, date:row.date, description:row.description, amount:displayMoney(row.amount), currency
     }));
-    comparison = reconcile(bank,entries,start.value,end.value,tolerance);
+    comparison = reconcile(bank,entries,effectiveStart,effectiveEnd,tolerance);
     const outcomes = [...comparison.results.values()];
     const matched = outcomes.filter(text=>text.startsWith("Matched")).length;
     const missing = outcomes.filter(text=>text.startsWith("No Firefly match")).length;
@@ -535,8 +554,8 @@ byId("compare").addEventListener("submit", async event => {
     possible.open = possibleList.childElementCount <= 10;
     possible.querySelector("summary").textContent = "Possible matches to review (" + possibleList.childElementCount + ")";
     const selection = prepareExport(bank, params, tolerance);
-    void verify(bank, comparison, {start:start.value, end:end.value, tolerance, currency,
-      ...target()}, () => version === comparisonVersion, selection);
+    void verify(bank, comparison, {start:effectiveStart, end:effectiveEnd, tolerance, currency,
+      ...checkpoint, requestedStart:start.value, requestedEnd:end.value}, () => version === comparisonVersion, selection);
     renderPage();
   } catch (error) {
     if (version === comparisonVersion) message.textContent = "Comparison unavailable. " + error.message;
@@ -652,7 +671,7 @@ function prepareExport(bank, params, tolerance) {
       const endpoint = "/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/ledger?";
       const ledger = await api(endpoint + params);
       if (version !== comparisonVersion || selection !== selectionVersion) return;
-      const fresh = reconcile(bank, ledger, start.value, end.value, tolerance);
+      const fresh = reconcile(bank, ledger, params.get("start"), params.get("end"), tolerance);
       const standardOutstanding = verified && importStage(report.rows, fresh.results).eligible.length > 0;
       const changed = verified && groups.some(group => group.missing.some(row => approved.has(row)) &&
         group.rows.some(row => fresh.results.get(row.line) !== comparison.results.get(row.line)));
@@ -673,7 +692,7 @@ function prepareExport(bank, params, tolerance) {
       }));
       const link = document.createElement("a");
       link.href = url;
-      link.download = "audit-" + choice.value + "-" + start.value + "_to_" + end.value + (verified ? "-verified-repeats." : "-standard.") + ext;
+      link.download = "audit-" + choice.value + "-" + params.get("start") + "_to_" + params.get("end") + (verified ? "-verified-repeats." : "-standard.") + ext;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       guide.downloaded(ext);
