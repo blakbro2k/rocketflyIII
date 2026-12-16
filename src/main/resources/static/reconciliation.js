@@ -80,6 +80,27 @@ const mapping = byId("mapping"), result = byId("preview"), feedback = byId("csv-
 const mappingError = byId("mapping-error");
 let source = "", records = [], report, page = 0, readVersion = 0;
 let comparison, comparisonVersion = 0;
+let auditTag = "", auditStamp = "", tagLocked = false;
+const pad = n => String(n).padStart(2,"0");
+function localStamp() {
+  const d = new Date();
+  return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+" @ "+pad(d.getHours())+"-"+pad(d.getMinutes());
+}
+async function resolveTag() {
+  const name = byId("audit-name").value.trim();
+  if (!/^[A-Za-z0-9-]{1,20}$/.test(name)) throw Error("Enter a short name of 1–20 letters, digits or hyphens.");
+  if (!auditStamp) auditStamp = localStamp();
+  const version = comparisonVersion;
+  const params = new URLSearchParams({name,stamp:auditStamp,retained:tagLocked ? auditTag : ""});
+  const result = await api("/api/accounts/"+encodeURIComponent(account.value)+"/reconciliation/audit-tag?"+params);
+  if (version !== comparisonVersion || name !== byId("audit-name").value.trim()) throw Error("Audit changed; preview again.");
+  const changed = auditTag && auditTag !== result.tag;
+  auditTag = result.tag;
+  byId("audit-tag-status").textContent = (changed ? "Tag changed: " : "Audit tag: ") + auditTag;
+  return changed;
+}
+byId("audit-name").oninput = () => { if (!tagLocked) { auditTag = ""; byId("audit-tag-status").textContent = ""; } };
+byId("audit-tag-preview").onclick = async () => { try { await resolveTag(); } catch(e) { byId("audit-tag-status").textContent = e.message; } };
 function clearComparison() {
   comparisonVersion++;
   comparison = null;
@@ -114,6 +135,8 @@ const aliases = {
   balance:["balance","running balance"], currency:["currency","currency code"], account:["account number","statement account number"]
 };
 function resetCsv() {
+  auditTag = auditStamp = ""; tagLocked = false;
+  byId("audit-name").disabled = false; byId("audit-name").value = ""; byId("audit-tag-status").textContent = "";
   clearComparison();
   readVersion++;
   csv.value = "";
@@ -683,10 +706,14 @@ function prepareExport(bank, params, tolerance) {
         message.scrollIntoView();
         return;
       }
+      if (!auditTag) { await resolveTag(); byId("export-status").textContent = "Review the audit tag, then download again."; return; }
+      if (await resolveTag()) { byId("export-status").textContent = "Audit tag changed. Review it and download again."; return; }
+      if (version !== comparisonVersion || selection !== selectionVersion) return;
       const choice = account.selectedOptions[0];
       const files = importFiles(rows, {
         id:choice.value, name:choice.text, currency:choice.dataset.currency
-      }, verified);
+      }, verified, auditTag);
+      tagLocked = true; byId("audit-name").disabled = true;
       const url = URL.createObjectURL(new Blob([files[ext]], {
         type:ext === "csv" ? "text/csv;charset=utf-8" : "application/json"
       }));
@@ -704,7 +731,7 @@ function prepareExport(bank, params, tolerance) {
 
 try {
   if (!await api("/api/me/reconciliation")) throw new Error("Access denied.");
-  const groups = await Promise.all(["asset", "liability"].map(type => api("/api/accounts?type=" + type)));
+  const groups = [await api("/api/accounts?type=asset")];
   for (const item of groups.flat()) {
     const option = new Option(item.attributes.name, item.id);
     option.dataset.currency = item.attributes.currency_code || "";
@@ -713,7 +740,7 @@ try {
   }
   next.disabled = !account.options.length;
   loadHistory();
-  if (next.disabled) status.textContent = "No accessible asset or liability accounts.";
+  if (next.disabled) status.textContent = "No accessible asset accounts.";
 } catch (error) {
   status.textContent = error.message;
 }
