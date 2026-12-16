@@ -89,6 +89,10 @@ public class FireflyClient {
         return getPage(FireflyEndpoints.ACCOUNTS, Map.of("type", type), page);
     }
 
+    public FireflyPage getTagsPage(int page) {
+        return getPage("/api/v1/tags", Map.of(), page);
+    }
+
     public FireflyPage getBudgetsPage(int page) {
         return getPage(FireflyEndpoints.BUDGETS, Map.of(), page);
     }
