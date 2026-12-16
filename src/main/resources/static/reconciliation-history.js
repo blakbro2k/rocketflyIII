@@ -65,7 +65,8 @@ export async function verify(bank, comparison, options, current, selection) {
     return {date, amount, description:journal ? description : "", journal, possible:comparison.possibleLines.has(line)};
   });
   try {
-    const check = await api(endpoint(byId("account").value), "POST", {...options,rows});
+    const {requestedStart, requestedEnd, ...verificationOptions} = options;
+    const check = await api(endpoint(byId("account").value), "POST", {...verificationOptions,rows});
     if (!current()) return;
     const title = document.createElement("strong");
     const matched = check.outcome === "Reconciled" || check.outcome === "Matched through CSV";
@@ -108,21 +109,22 @@ export async function verify(bank, comparison, options, current, selection) {
     const adjustment = metric("Net adjustment");
     const discrepancy = metric("Projected closing balance discrepancy");
     const openingNote = document.createElement("small");
-    const units = value => amount(String(value).replace(/(\\.\\d{8})0+$/, "$1"));
+    const units = value => amount(String(value).replace(/(\.\d{8})0+$/, "$1"));
     function updateProjection() {
       const open = check.bankOpen == null ? null : units(check.bankOpen);
       const currentOpen = check.ledgerOpen == null ? null : units(check.ledgerOpen);
       const net = selection.netThrough?.(options.balanceDate) ?? 0n;
       const correction = open == null || currentOpen == null ? null : open - currentOpen;
-      const close = correction == null || check.ledgerClose == null ? null : units(check.ledgerClose) + net + correction;
+      const inferredStart = requestedStart !== options.start;
+      const close = check.ledgerClose == null ? null : units(check.ledgerClose) + net + (inferredStart ? 0n : correction ?? 0n);
       const gap = close == null || check.bankClose == null ? null : units(check.bankClose) - close;
-      balances.children[7].textContent = open == null ? "Unavailable" : displayMoney(open);
+      balances.children[7].textContent = inferredStart ? money(check.ledgerOpen) : open == null ? "Unavailable" : displayMoney(open);
       balances.children[11].textContent = close == null ? "Unavailable" : displayMoney(close);
       adjustment.value.textContent = options.currency + " " + displayMoney(net);
       adjustment.row.title = "Selected transactions through the closing balance date";
       discrepancy.value.textContent = gap == null ? "Unavailable" : options.currency + " " + displayMoney(gap);
       discrepancy.row.className = "balance-metric" + (gap == null ? "" : gap === 0n ? " balance-gap-zero" : " balance-gap-nonzero");
-      openingNote.textContent = correction ? "Projection assumes a manual opening balance correction of " + options.currency + " " + displayMoney(correction) + ". No opening balance change is included in the export." : "";
+      openingNote.textContent = inferredStart ? "Opening date inferred from CSV activity. Projection includes selected imports only; review any opening difference before changing Firefly." : correction ? "Projection assumes a manual opening balance correction of " + options.currency + " " + displayMoney(correction) + ". No opening balance change is included in the export." : "";
     }
     updateProjection();
     details.append(balances, date, adjustment.row, discrepancy.row, openingNote);
@@ -134,9 +136,9 @@ export async function verify(bank, comparison, options, current, selection) {
     if (matched) {
       line(bank.length + " bank transactions matched. Nothing to import.");
       byId("comparison-status").textContent = "";
-      if (options.balanceDate !== options.end) {
+      if (options.balanceDate !== (requestedEnd || options.end) || requestedStart !== options.start) {
         const info = document.createElement("small");
-        info.textContent = "Later dates remain unverified.";
+        info.textContent = "Dates outside the effective CSV audit period remain unverified. The starting date is inferred from CSV activity.";
         panel.append(info);
       }
       loadHistory();
