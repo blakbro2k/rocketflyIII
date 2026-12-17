@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {validCutoff,targetBalance,guideSteps,guideStatus,setupGuide} from "../src/main/resources/static/reconciliation-guide.js";
+import {openingRange,validCutoff,targetBalance,guideSteps,guideStatus,setupGuide} from "../src/main/resources/static/reconciliation-guide.js";
 import {projectImport,investigate} from "../src/main/resources/static/reconciliation-findings.js";
 
 test("A CSV target keeps its own date unless a posted amount and date override it", () => {
@@ -72,4 +72,17 @@ test("A changed cutoff needs new evidence and must cover all included activity",
   assert.equal(targetBalance({date:latest,value:"0.00"},"",end).closing,null);
   for (const date of ["", "2025-01-29", "2025-02-01"]) assert.equal(validCutoff(date,latest,end),false);
   for (const date of [latest,end]) assert.equal(validCutoff(date,latest,end),true);
+});
+
+test("Warn before or on the opening date and only suggest a day within the period", () => {
+  const opening = "2024-12-31";
+  for (const start of ["2024-01-01",opening]) {
+    assert.deepEqual(openingRange(start,"2026-12-31",opening+"T23:30:00-05:00"),
+      {opening,suggested:"2025-01-01"});
+  }
+  assert.equal(openingRange("2025-01-01","2026-12-31",opening),null);
+  assert.equal(openingRange("2024-01-01","2026-12-31",null),null);
+  for (const end of ["2024-12-30",opening])
+    assert.deepEqual(openingRange("2024-01-01",end,opening),{opening,suggested:null});
+  assert.equal(openingRange("2024-02-28","2024-02-29","2024-02-28").suggested,"2024-02-29");
 });

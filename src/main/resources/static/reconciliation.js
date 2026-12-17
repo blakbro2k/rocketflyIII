@@ -1,4 +1,4 @@
-import {setupGuide,targetBalance,validCutoff} from "./reconciliation-guide.js";
+import {setupGuide,targetBalance,validCutoff,openingRange} from "./reconciliation-guide.js";
 import { checkAccount, loadHistory, verify } from "./reconciliation-history.js";
 import { recommendDate, closingCandidate, parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
 import { importStage, importFiles } from "./reconciliation-export.js";
@@ -20,8 +20,10 @@ end.value = monthPicker.value + "-" + new Date(year, month, 0).getDate();
 end.min = start.value;
 
 const openingCheck = document.getElementById("opening-check");
+const openingWarning = document.getElementById("opening-range");
 function continueUpload() {
   openingCheck.hidden = true;
+  openingWarning.hidden = true;
   upload.hidden = false;
   document.getElementById("upload-heading").focus();
 }
@@ -40,6 +42,7 @@ form.addEventListener("input", () => {
   revision++;
   end.min = start.value;
   openingCheck.hidden = true;
+  openingWarning.hidden = true;
   upload.hidden = true;
   resetCsv();
   status.textContent = "";
@@ -51,6 +54,7 @@ form.addEventListener("submit", async event => {
   const current = ++revision;
   next.disabled = true;
   openingCheck.hidden = true;
+  openingWarning.hidden = true;
   upload.hidden = true;
   resetCsv();
   delete status.dataset.zeroStart;
@@ -67,6 +71,27 @@ form.addEventListener("submit", async event => {
       return;
     }
     status.textContent += " · Opening balance found " + audit.openingDate.slice(0,10);
+    const range = openingRange(start.value, end.value, audit.openingDate);
+    if (range) {
+      const apply = byId("use-next-day");
+      byId("range-note").textContent = "Firefly recorded the opening balance on " + range.opening +
+        ". Starting on or before that date can show a zero opening balance and flag the initial balance as an unmatched transaction. " +
+        (range.suggested ? "If that balance represents the end of the day, start the following day." :
+          "Your period ends on or before that date. Edit both dates to audit later activity.");
+      apply.hidden = !range.suggested;
+      if (range.suggested) {
+        apply.textContent = "Start on " + range.suggested;
+        apply.onclick = () => {
+          start.value = range.suggested;
+          start.dispatchEvent(new Event("input", {bubbles:true}));
+          form.requestSubmit();
+        };
+      }
+      byId("keep-range").onclick = continueUpload;
+      openingWarning.hidden = false;
+      openingWarning.focus();
+      return;
+    }
     continueUpload();
   } catch (error) {
     if (current === revision) status.textContent = error.message;

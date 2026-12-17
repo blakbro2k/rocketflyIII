@@ -27,6 +27,12 @@
       <button id="continue" disabled>Continue to bank CSV</button>
     </form>
     <p role="status" id="status"></p>
+    <section id="opening-range" hidden aria-labelledby="range-title" aria-describedby="range-note" tabindex="-1">
+      <strong id="range-title">Your audit starts on or before the opening balance date</strong>
+      <p id="range-note"></p>
+      <button id="use-next-day" type="button"></button>
+      <button id="keep-range" type="button">Keep my dates and continue</button>
+    </section>
     <section id="opening-check" hidden>
       <strong>No opening balance found in Firefly III</strong>
       <p>Did this account start at zero, and does your history include every transaction since it opened?</p>
