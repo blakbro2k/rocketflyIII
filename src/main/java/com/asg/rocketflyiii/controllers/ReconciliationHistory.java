@@ -112,7 +112,7 @@ public class ReconciliationHistory {
                 WHERE run_id IN (
                     SELECT MAX(run_id) FROM rf_reconciliation
                     WHERE outcome IN ('Reconciled', 'Matched through CSV')
-                      AND bank_rows > 0 AND matched = bank_rows AND possible = 0 AND additional = 0
+                      AND matched = bank_rows AND possible = 0 AND additional = 0
                       AND bank_close = ledger_close AND bank_open = ledger_open
                     GROUP BY account_id
                 )
@@ -169,7 +169,7 @@ public class ReconciliationHistory {
                 && audit.tolerance() <= 7 && audit.rows() != null && audit.rows().size() <= 10000
                 && audit.currency() != null && audit.currency().matches("[A-Z0-9]{1,16}"));
         var asOf = audit.balanceDate();
-        require(end.equals(asOf) && audit.closing() != null && !audit.rows().isEmpty());
+        require(end.equals(asOf) && audit.closing() != null);
         var close = money(audit.closing());
         var ledger = accounts.ledger(id, start.minusDays(audit.tolerance()), end.plusDays(audit.tolerance()), scope);
         var remaining = new HashMap<String, FireflyAccountService.LedgerEntry>();

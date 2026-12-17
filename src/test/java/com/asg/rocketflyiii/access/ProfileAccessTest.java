@@ -264,15 +264,22 @@ class ProfileAccessTest {
         when(firefly.getAccountTransactions(101, asOf, asOf, 1)).thenReturn(
                 new FireflyPage(List.of(), new FireflyMeta(new FireflyPagination(0, 0, 50, 1, 1))));
         String payload = """
-                {"start":"2025-01-31","end":"2025-01-31","currency":"USD","tolerance":0,"closing":"25","rows":[]}
+                {"start":"2025-01-31","end":"2025-01-31","currency":"USD","tolerance":0,"closing":"25","balanceDate":"2025-01-31","rows":[]}
                 """;
         mvc.perform(withToken(post(audit + "/history").contentType("application/json").content(payload), family))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("Reconciled"));
         mvc.perform(withToken(post(audit + "/history").contentType("application/json")
                         .content(payload.replace("\"25\"", "null")), family))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("Needs review"));
+                .andExpect(status().isBadRequest());
+        mvc.perform(withToken(post(audit + "/history").contentType("application/json")
+                        .content(payload.replace("\"balanceDate\":\"2025-01-31\"", "\"balanceDate\":null")), family))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/me/reconciliation/matches").session(family))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].accountId").value("101"))
+                .andExpect(jsonPath("$[0].through").value(day));
         mvc.perform(get(audit + "/history").session(admin)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.recent[0].outcome").value("Needs review"))
+                .andExpect(jsonPath("$.recent[0].outcome").value("Reconciled"))
                 .andExpect(jsonPath("$.lastSuccess.outcome").value("Reconciled"));
         verifySubscriptionGrants(admin, family, role.id());
         mvc.perform(get("/api/accounts/12/activity?month=2026-11").session(family))
