@@ -128,6 +128,7 @@ public class WebAccess implements WebMvcConfigurer, HandlerInterceptor {
             return false;
         }
         if (profile.admin()
+                || (pattern.equals("/api/me/reconciliation/matches") && scope.canReconcile())
                 || (pattern.equals("/api/utilities/transfers") && scope.canDetectTransfers())
                 || Set.of("/api/me", "/api/me/reconciliation", "/api/me/currency-display", "/api/accounts", "/api/budgets",
                                 "/api/me/transfers", "/api/subscriptions",

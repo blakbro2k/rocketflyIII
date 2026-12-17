@@ -42,7 +42,12 @@ function accountGroup(key, label, accounts, collapsed) {
     const row = table.tBodies[0].insertRow();
     row.className = "nav-table-row";
     const link = navigationLink(attributes.name, "account.html?" + new URLSearchParams({ id, month: monthPicker.value }), "nav-link nav-row-link");
-    row.insertCell().append(link);
+    const name = row.insertCell();
+    name.append(link);
+    if (key.startsWith("asset:")) {
+      name.dataset.auditAccount = String(id);
+      name.dataset.currency = attributes.currency_code;
+    }
     const amount = attributes.current_balance;
     const balance = row.insertCell();
     balance.textContent = amount == null || amount === "" ? "—" : String(amount);
@@ -76,6 +81,21 @@ async function loadAccounts() {
     }
     sections.append(accountGroup("liability", "Liabilities", liabilities, collapsed));
     groups.replaceChildren(sections);
+    const cells = groups.querySelectorAll("[data-audit-account]");
+    void reconciliationAccess.then(async allowed => {
+      if (!allowed) return;
+      const matches = await api("/api/me/reconciliation/matches");
+      const periods = new Map(matches.map(period => [period.accountId, period]));
+      for (const cell of cells) {
+        const period = periods.get(cell.dataset.auditAccount);
+        if (!period || period.currency !== cell.dataset.currency) continue;
+        const badge = document.createElement("small");
+        badge.textContent = "✓ Last matched audit · " + period.start + " through " + period.through;
+        cell.append(document.createElement("br"), badge);
+      }
+    }).catch(() => {
+      // Audit history is optional. Account balances remain available during an outage.
+    });
     const count = assets.length + liabilities.length;
     statusLine.textContent = count + (count === 1 ? " account" : " accounts") + " from Firefly III";
   } catch {
@@ -87,11 +107,12 @@ async function loadAccounts() {
   }
 }
 
+const reconciliationAccess = api("/api/me/reconciliation").catch(() => false);
 refresh.addEventListener("click", loadAccounts);
 loadAccounts();
 
 import { api } from "./access-ui.js";
-api("/api/me/reconciliation").then(allowed => {
+reconciliationAccess.then(allowed => {
   document.querySelector("#reconciliation-link").hidden = !allowed;
 }).catch(() => {});
 api("/api/me/transfers").then(allowed => {

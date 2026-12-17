@@ -86,14 +86,23 @@
           <small id="tolerance-help">Look for Firefly entries this many days before or after the bank date. Use 0 for the same day.</small>
           <section id="target-balance">
             <strong>Target ending balance</strong>
+            <button type="button" id="balance-help" aria-haspopup="dialog" aria-controls="balance-info" aria-label="Why am I being asked this?">?</button>
+            <dialog id="balance-info" aria-labelledby="balance-title">
+              <h3 id="balance-title">Why am I being asked this?</h3>
+              <p>Deposits minus withdrawals tell us the net activity. The same activity can leave different balances depending on where you started.</p>
+              <p>Your bank’s posted closing balance gives us an independent check. Subtracting net activity from it gives the implied opening balance, so we can check both ends against Firefly III.</p>
+              <p>Use the posted balance at the end of the selected day. Exclude pending transactions and confirm your CSV includes all posted activity for the period.</p>
+              <button type="button" id="close-balance-info" autofocus>Close</button>
+            </dialog>
+            <p id="balance-reason"></p>
             <p id="target-summary"></p>
             <details id="target-edit">
               <summary>Change target balance</summary>
               <label>Balance date <input id="balance-date" type="date" required></label>
               <label><span id="closing-label">Posted bank balance</span>
-                <input id="closing" type="text" pattern="-?[0-9]{1,34}([.][0-9]{1,8})?" inputmode="decimal" aria-describedby="closing-help">
+                <input id="closing" type="text" aria-describedby="closing-help">
               </label>
-              <small id="closing-help">Use the bank’s posted balance for this date, excluding pending transactions. Include all transactions through that date in your CSV.</small>
+              <small id="closing-help">Enter 2066.25, -2066.25 or 0.00. Optional thousands commas (2,066.25) are accepted. Use a decimal point and up to 8 decimal places. Use the bank’s posted balance for this date, excluding pending transactions. Include all transactions through that date in your CSV.</small>
               <button id="reset-target" type="button">Use CSV balance</button>
             </details>
           </section>
@@ -143,7 +152,7 @@
           <button type="button" id="guide-continue"></button>
           <button type="button" id="guide-next" hidden>Continue to verification</button>
         </section>
-        <table><thead><tr><th>Source line</th><th>Date</th><th>Secondary date</th><th>Description</th><th>Signed amount</th><th>Review</th></tr></thead><tbody id="rows"></tbody></table>
+        <table><thead><tr><th>Source line</th><th>Audit date</th><th>Original date</th><th>Description</th><th>Signed amount</th><th>Review</th></tr></thead><tbody id="rows"></tbody></table>
         <div class="pager"><button type="button" id="previous">Previous</button>
           <form id="page-jump">
             <label for="page">Page</label>

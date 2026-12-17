@@ -91,6 +91,11 @@ export function preview(records, map, audit) {
       try { row[key] = readDate(get(key)); }
       catch { row.problems.push(key === "date" ? "Invalid transaction date" : "Invalid posting date"); }
     }
+    // A mapped posting date determines which statement period includes this movement.
+    if (row.posted) {
+      row.transactionDate = row.date;
+      row.date = row.posted;
+    }
     if (row.date) {
       row.outside = row.date < audit.start || row.date > audit.end;
       if (!row.outside) inRange++;
@@ -114,7 +119,7 @@ export function preview(records, map, audit) {
     if (row.problems.length || row.outside) continue;
     eligible++;
     if (row.amount > 0n) incoming += row.amount; else outgoing -= row.amount;
-    const key = JSON.stringify([row.date,row.posted,row.description,String(row.amount)]);
+    const key = JSON.stringify([row.date,row.transactionDate,row.description,String(row.amount)]);
     const prior = seen.get(key);
     if (prior) {
       prior.repeat = row.repeat = true;
@@ -142,7 +147,7 @@ export function closingCandidate(records, rows, column) {
   try {
     const points = rows.map((row, i) => ({...row, balance:records[i+1].fields[column]}))
       .filter(row => !row.outside).map(row => ({...row, balance:amount(row.balance.trim())}));
-    if (!points.length || points.some(row => row.problems.length)) return null;
+    if (points.length < 2 || points.some(row => row.problems.length)) return null;
     const consistent = list => list.every((row,i) => !i ||
       (row.date >= list[i-1].date && list[i-1].balance + row.amount === row.balance));
     const reverse = [...points].reverse();
@@ -180,6 +185,6 @@ export function recommendDate(records,map,audit) {
       // The normal preview handles invalid formats and incomplete mappings.
     }
   }
-  const best = valid.find(d => d.index === map.date) || valid[0];
+  const best = valid.find(d => d.index === (map.posted ?? map.date)) || valid[0];
   return best ? {...best,verified:true} : null;
 }

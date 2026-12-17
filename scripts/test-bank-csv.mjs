@@ -76,3 +76,12 @@ test("Do not replace a verified selection when multiple dates agree", () => {
   const records = parseCsv("Effective Date,Description,Amount,Posting Date,Balance\n1/1/2025,A,10,1/1/2025,10\n1/2/2025,B,5,1/2/2025,15");
   assert.equal(recommendDate(records,{...map,balance:4},audit).index,0);
 });
+
+test("Posting dates govern both period boundaries and a verified zero close", () => {
+  const records = parseCsv("Date,Memo,Amount,Posted,Balance\n12/31/2024,A,5,1/1/2025,5\n1/30/2025,B,-5,1/31/2025,0\n1/31/2025,C,2,2/1/2025,2");
+  const {rows} = preview(records,{...map,posted:3},audit);
+  assert.deepEqual(rows.map(row=>row.outside),[false,false,true]);
+  assert.equal(rows[0].date,"2025-01-01");
+  assert.deepEqual(closingCandidate(records,rows,4),{date:"2025-01-31",value:"0.00"});
+  assert.equal(closingCandidate(records,rows.slice(0,1),4),null);
+});
