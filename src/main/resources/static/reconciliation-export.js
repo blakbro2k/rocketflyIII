@@ -41,21 +41,22 @@ export function importStage(rows, results) {
   return {eligible, held, groups};
 }
 
-export function importFiles(rows, account, verified = false) {
+export function importFiles(rows, account, verified = false, tag = "") {
   if (rows.some(row => Boolean(row.repeat) !== verified || row.outside || row.problems.length))
     throw Error("Keep standard and verified repeat files separate.");
   const id = Number(account.id);
   if (!rows.length || !Number.isSafeInteger(id) || id <= 0) throw Error("Select missing rows and a valid account.");
-  const lines = [csvLine(columns.map(([name]) => name))];
+  const fields = tag ? [...columns, ["Audit tag", "tags-comma"]] : columns;
+  const lines = [csvLine(fields.map(([name]) => name))];
   for (const row of rows) {
     lines.push(csvLine([row.line, row.date, row.description, displayMoney(row.amount),
-      account.currency, account.name, row.description]));
+      account.currency, account.name, row.description, ...(tag ? [tag] : [])]));
   }
   const config = {
     version:3, flow:"file", content_type:"csv", conversion:false, date:"Y-m-d",
     default_account:id, delimiter:"comma", headers:true, rules:true, webhooks:false,
-    skip_form:false, add_import_tag:true, roles:columns.map(([,role]) => role),
-    do_mapping:columns.map(() => false), mapping:[],
+    skip_form:false, add_import_tag:true, roles:fields.map(([,role]) => role),
+    do_mapping:fields.map(() => false), mapping:[],
     duplicate_detection_method:verified ? "none" : "classic",
     ignore_duplicate_lines:!verified, ignore_duplicate_transactions:!verified,
     unique_column_index:0, unique_column_type:""

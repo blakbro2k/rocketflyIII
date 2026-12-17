@@ -62,8 +62,49 @@ public class ReconciliationHistory {
                     rs.getString("ledger_open"), rs.getString("outcome"))).list();
     }
 
+    private void requireAsset(long id) {
+        require(accounts.getAccounts("asset").stream().anyMatch(item -> Long.toString(id).equals(item.path("id").asText(""))));
+    }
+
+    @GetMapping("/api/accounts/{id}/reconciliation/audit-tag")
+    public Map<String, String> auditTag(@PathVariable long id,
+            @RequestParam String name, @RequestParam String stamp,
+            @RequestParam(defaultValue = "") String retained) {
+        requireAsset(id);
+        require(name.matches("[A-Za-z0-9-]{1,20}") && stamp.matches("[0-9]{4}-[0-9]{2}-[0-9]{2} @ [0-9]{2}-[0-9]{2}"));
+        try {
+            java.time.LocalDateTime.parse(stamp, java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd '@' HH-mm").withResolverStyle(java.time.format.ResolverStyle.STRICT));
+        } catch (java.time.DateTimeException ex) {
+            require(false);
+        }
+        String base = "Audit-" + name + "-" + stamp;
+        require(retained.isEmpty() || retained.matches(java.util.regex.Pattern.quote(base) + "(-[0-9]{2,5})?"));
+        Set<String> tags = new HashSet<>();
+        int page = 1;
+        while (true) {
+            var result = client.getTagsPage(page);
+            for (var item : result.data()) {
+                String tag = item.path("attributes").path("tag").asText("");
+                require(!tag.isBlank());
+                tags.add(tag.toLowerCase(Locale.ROOT));
+            }
+            if (page >= result.meta().pagination().total_pages()) break;
+            if (++page > 10000) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Too many tag pages");
+        }
+        String candidate = retained.isEmpty() ? base : retained;
+        if (retained.isEmpty()) {
+            int suffix = 2;
+            while (tags.contains(candidate.toLowerCase(Locale.ROOT))) {
+                require(suffix <= 99999);
+                candidate = base + "-" + String.format(Locale.ROOT, "%02d", suffix++);
+            }
+        }
+        return Map.of("tag", candidate);
+    }
+
     @GetMapping(PATH)
     public History history(@PathVariable long id) {
+        requireAsset(id);
         return new History(summaries(id, false), summaries(id, true).stream().findFirst().orElse(null));
     }
 
@@ -101,6 +142,7 @@ public class ReconciliationHistory {
     @PostMapping(PATH)
     public Result verify(@PathVariable long id, @RequestAttribute Scope scope, @RequestAttribute Profile profile,
             @RequestBody Audit audit) {
+        requireAsset(id);
         var start = audit.start();
         var end = audit.end();
         require(start != null && end != null && !end.isBefore(start) && audit.tolerance() >= 0

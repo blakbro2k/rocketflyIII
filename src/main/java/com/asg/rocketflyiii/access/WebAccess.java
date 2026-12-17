@@ -140,6 +140,7 @@ public class WebAccess implements WebMvcConfigurer, HandlerInterceptor {
                         || (scope.canReconcile() && (pattern.equals("/api/accounts/{id}/reconciliation")
                                 || pattern.equals("/api/accounts/{id}/reconciliation/counterparties")
                                 || pattern.equals("/api/accounts/{id}/reconciliation/history")
+                                || pattern.equals("/api/accounts/{id}/reconciliation/audit-tag")
                                 || pattern.equals("/api/accounts/{id}/reconciliation/ledger")))
                         || pattern.equals("/api/budgets/{id}/activity"))) {
             String kind = pattern.startsWith("/api/accounts/") ? "account" : "budget";

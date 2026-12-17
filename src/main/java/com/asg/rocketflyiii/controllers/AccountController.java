@@ -35,6 +35,12 @@ public class AccountController {
         return scope.visible("account", accounts.getAccounts(type));
     }
 
+    private void requireAsset(long id) {
+        if (accounts.getAccounts("asset").stream().noneMatch(item -> Long.toString(id).equals(item.path("id").asText("")))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Reconciliation requires an asset account");
+        }
+    }
+
     public record AuditSelection(long accountId, LocalDate start, LocalDate end, String openingDate) {}
 
     @GetMapping("/api/accounts/{id}/reconciliation")
@@ -42,6 +48,7 @@ public class AccountController {
             @PathVariable long id,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate start,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end) {
+        requireAsset(id);
         if (end.isBefore(start)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "End date precedes start date");
         }
@@ -55,6 +62,7 @@ public class AccountController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate start,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end,
             @RequestParam(defaultValue = "2") int tolerance) {
+        requireAsset(id);
         if (end.isBefore(start) || tolerance < 0 || tolerance > 7) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid reconciliation period or tolerance");
         }
@@ -65,6 +73,7 @@ public class AccountController {
 
     @GetMapping("/api/accounts/{id}/reconciliation/counterparties")
     public List<MappingAccount> counterparties(@RequestAttribute Scope scope, @PathVariable long id) {
+        requireAsset(id);
         return scope.visible("account", accounts.getAllAccounts()).stream()
                 .filter(item -> !Long.toString(id).equals(item.path("id").asText("")))
                 .map(item -> new MappingAccount(item.path("id").asText(""),
