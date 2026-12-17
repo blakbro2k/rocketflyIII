@@ -95,8 +95,9 @@ function queueTagPreview() {
   const version = comparisonVersion;
   byId("audit-tag-status").textContent = "Checking audit tag…";
   tagTimer = setTimeout(async () => {
+    if (request !== tagRequest || version !== comparisonVersion) return;
     try { await resolveTag(); } catch(e) {
-      if (request === tagRequest && version === comparisonVersion) byId("audit-tag-status").textContent = e.message;
+      if ((request === tagRequest || request + 1 === tagRequest) && version === comparisonVersion && !tagLocked) byId("audit-tag-status").textContent = e.message;
     }
   }, 300);
 }
