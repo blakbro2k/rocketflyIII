@@ -81,6 +81,25 @@ const mappingError = byId("mapping-error");
 let source = "", records = [], report, page = 0, readVersion = 0;
 let comparison, comparisonVersion = 0;
 let auditTag = "", auditStamp = "", tagLocked = false;
+let tagRequest = 0, tagTimer;
+function suggestedAuditName() {
+  const label = account.selectedOptions[0]?.text || "Account";
+  const suffix = label.match(/\((\d+)\)\s*$/)?.[1]?.slice(-4) || "";
+  const base = label.replace(/\(\d+\)\s*$/, "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "Account";
+  return base.slice(0, suffix ? 19-suffix.length : 20).replace(/-+$/, "") + (suffix ? "-"+suffix : "");
+}
+function queueTagPreview() {
+  clearTimeout(tagTimer);
+  const request = ++tagRequest;
+  const version = comparisonVersion;
+  byId("audit-tag-status").textContent = "Checking audit tag…";
+  tagTimer = setTimeout(async () => {
+    try { await resolveTag(); } catch(e) {
+      if (request === tagRequest && version === comparisonVersion) byId("audit-tag-status").textContent = e.message;
+    }
+  }, 300);
+}
 const pad = n => String(n).padStart(2,"0");
 function localStamp() {
   const d = new Date();
@@ -90,19 +109,20 @@ async function resolveTag() {
   const name = byId("audit-name").value.trim();
   if (!/^[A-Za-z0-9-]{1,20}$/.test(name)) throw Error("Enter a short name of 1–20 letters, digits or hyphens.");
   if (!auditStamp) auditStamp = localStamp();
-  const version = comparisonVersion;
+  const version = comparisonVersion, request = ++tagRequest;
+  clearTimeout(tagTimer);
   const params = new URLSearchParams({name,stamp:auditStamp,retained:tagLocked ? auditTag : ""});
   const result = await api("/api/accounts/"+encodeURIComponent(account.value)+"/reconciliation/audit-tag?"+params);
-  if (version !== comparisonVersion || name !== byId("audit-name").value.trim()) throw Error("Audit changed; preview again.");
+  if (request !== tagRequest || version !== comparisonVersion || name !== byId("audit-name").value.trim()) throw Error("Audit changed; preview again.");
   const changed = auditTag && auditTag !== result.tag;
   auditTag = result.tag;
   byId("audit-tag-status").textContent = (changed ? "Tag changed: " : "Audit tag: ") + auditTag;
   return changed;
 }
-byId("audit-name").oninput = () => { if (!tagLocked) { auditTag = ""; byId("audit-tag-status").textContent = ""; } };
-byId("audit-tag-preview").onclick = async () => { try { await resolveTag(); } catch(e) { byId("audit-tag-status").textContent = e.message; } };
+byId("audit-name").oninput = () => { if (!tagLocked) { auditTag = ""; queueTagPreview(); } };
 function clearComparison() {
   comparisonVersion++;
+  tagRequest++; clearTimeout(tagTimer);
   comparison = null;
   byId("account-warning").hidden = true;
   byId("verification").hidden = true;
@@ -678,6 +698,10 @@ function prepareExport(bank, params, tolerance) {
     if (!standard && !held) return;
     guide = setupGuide({standard,held,completed,selection});
     panel.hidden = false;
+    if (!tagLocked) {
+      if (!byId("audit-name").value) byId("audit-name").value = suggestedAuditName();
+      queueTagPreview();
+    }
   };
   update();
   for (const [index, ext] of ["csv","json"].entries()) {
