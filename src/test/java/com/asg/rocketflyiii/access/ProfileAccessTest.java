@@ -224,6 +224,9 @@ class ProfileAccessTest {
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/subscriptions/7/summary").param("month", "2026-11").session(family))
                 .andExpect(status().isForbidden());
+        when(firefly.getAccountsPage("asset", 1)).thenReturn(new FireflyPage(
+                List.of(json.readTree("{\"id\":\"101\",\"attributes\":{\"type\":\"asset\"}}")),
+                new FireflyMeta(new FireflyPagination(1, 1, 50, 1, 1))));
         String audit = "/api/accounts/101/reconciliation";
         String day = "2025-01-31";
         when(firefly.getDatedAccount(101, java.time.LocalDate.parse(day)))
@@ -249,6 +252,8 @@ class ProfileAccessTest {
                 .andExpect(status().isOk());
         mvc.perform(get("/api/accounts/102/reconciliation").param("start", day).param("end", day).session(family))
                 .andExpect(status().isForbidden());
+        mvc.perform(get("/api/accounts/102/reconciliation").param("start", day).param("end", day).session(admin))
+                .andExpect(status().isBadRequest());
         var asOf = java.time.LocalDate.parse(day);
         when(firefly.getDatedAccount(101, asOf)).thenReturn(json.readTree("""
                 {"type":"asset","currency_code":"USD","current_balance":"25.000000000000","current_balance_date":"2025-01-31T12:00:00Z"}
