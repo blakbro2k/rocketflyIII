@@ -1,4 +1,4 @@
-import {setupGuide,targetBalance} from "./reconciliation-guide.js";
+import {setupGuide,targetBalance,validCutoff,openingRange} from "./reconciliation-guide.js";
 import { checkAccount, loadHistory, verify } from "./reconciliation-history.js";
 import { recommendDate, closingCandidate, parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
 import { importStage, importFiles } from "./reconciliation-export.js";
@@ -20,8 +20,10 @@ end.value = monthPicker.value + "-" + new Date(year, month, 0).getDate();
 end.min = start.value;
 
 const openingCheck = document.getElementById("opening-check");
+const openingWarning = document.getElementById("opening-range");
 function continueUpload() {
   openingCheck.hidden = true;
+  openingWarning.hidden = true;
   upload.hidden = false;
   document.getElementById("upload-heading").focus();
 }
@@ -40,6 +42,7 @@ form.addEventListener("input", () => {
   revision++;
   end.min = start.value;
   openingCheck.hidden = true;
+  openingWarning.hidden = true;
   upload.hidden = true;
   resetCsv();
   status.textContent = "";
@@ -51,6 +54,7 @@ form.addEventListener("submit", async event => {
   const current = ++revision;
   next.disabled = true;
   openingCheck.hidden = true;
+  openingWarning.hidden = true;
   upload.hidden = true;
   resetCsv();
   delete status.dataset.zeroStart;
@@ -67,6 +71,27 @@ form.addEventListener("submit", async event => {
       return;
     }
     status.textContent += " · Opening balance found " + audit.openingDate.slice(0,10);
+    const range = openingRange(start.value, end.value, audit.openingDate);
+    if (range) {
+      const apply = byId("use-next-day");
+      byId("range-note").textContent = "Firefly recorded the opening balance on " + range.opening +
+        ". Starting on or before that date can show a zero opening balance and flag the initial balance as an unmatched transaction. " +
+        (range.suggested ? "If that balance represents the end of the day, start the following day." :
+          "Your period ends on or before that date. Edit both dates to audit later activity.");
+      apply.hidden = !range.suggested;
+      if (range.suggested) {
+        apply.textContent = "Start on " + range.suggested;
+        apply.onclick = () => {
+          start.value = range.suggested;
+          start.dispatchEvent(new Event("input", {bubbles:true}));
+          form.requestSubmit();
+        };
+      }
+      byId("keep-range").onclick = continueUpload;
+      openingWarning.hidden = false;
+      openingWarning.focus();
+      return;
+    }
     continueUpload();
   } catch (error) {
     if (current === revision) status.textContent = error.message;
@@ -141,7 +166,7 @@ function clearComparison() {
   byId("ledger-only").querySelector("ul").replaceChildren();
 }
 const labels = {
-  date:"Reconciliation date", posted:"Secondary date (optional)", description:"Description",
+  date:"Reconciliation date", posted:"Posting date (overrides reconciliation date when present)", description:"Description",
   amount:"Amount", debit:"Debit / money out", credit:"Credit / money in",
   balance:"Running balance (optional)", currency:"Posted currency (optional)", account:"Statement account number (optional)"
 };
@@ -151,7 +176,7 @@ const roleGroups = [
   ["Optional", ["posted", "currency", "account", "balance"]]
 ];
 const aliases = {
-  date:["date","transaction date","effective date"], posted:["posting date","post date"], description:["description","memo"],
+  date:["date","transaction date","effective date"], posted:["posting date","post date","posted date"], description:["description","memo"],
   amount:["amount","signed amount"], debit:["debit","withdrawal"], credit:["credit","deposit"],
   balance:["balance","running balance"], currency:["currency","currency code"], account:["account number","statement account number"]
 };
@@ -196,7 +221,7 @@ function dateAdvice() {
   }
   const best = recommendDate(records,map,auditOptions());
   if (!best) return;
-  const selected = best.index === map.date;
+  const selected = best.index === (map.posted ?? map.date);
   const name = best.header || "Column " + (best.index+1);
   const message = best.verified
     ? (selected ? name + " agrees with your running balances." :
@@ -209,6 +234,7 @@ function dateAdvice() {
   apply.onclick = () => {
     const refresh = !result.hidden;
     if (map.date != null) controls[map.date].value = "";
+    if (map.posted != null) controls[map.posted].value = "";
     controls[best.index].value = "date";
     controls[best.index].dispatchEvent(new Event("input",{bubbles:true}));
     updateRequirements();
@@ -359,7 +385,7 @@ function renderPage() {
     const tr = body.insertRow(), notes = reviewLabels(row);
     tr.id = "source-" + row.line;
     tr.tabIndex = -1;
-    for (const value of [row.line,row.date,row.posted,row.description,row.amount == null ? "" : displayMoney(row.amount)])
+    for (const value of [row.line,row.date,row.transactionDate,row.description,row.amount == null ? "" : displayMoney(row.amount)])
       tr.insertCell().textContent = value ?? "";
     const cell = tr.insertCell();
     if (notes.length) {
@@ -433,6 +459,13 @@ function updatePreview() {
     dateAdvice();
     const candidate = closingCandidate(records, report.rows, map.balance);
     report.candidate = candidate;
+    const missing = map.balance == null || report.rows.some((row,i) =>
+      !row.outside && !records[i+1].fields[map.balance]?.trim());
+    byId("balance-reason").textContent = candidate ? "" :
+      (missing ? "The CSV is missing running balances." :
+        report.eligible < 2 ? "A single row cannot verify a running balance." :
+        "The running balances are inconsistent with the amounts or date order.") +
+      " Enter the posted bank balance and date to compare.";
     const hint = byId("date-advice");
     if (!candidate && map.balance != null && !hint.hidden && !byId("apply-date").hidden) {
       byId("preview-heading").after(hint);
@@ -502,11 +535,19 @@ function updatePreview() {
 }
 
 function target() {
-  return targetBalance(report.candidate,byId("closing").value,byId("balance-date").value,report.evidenceEnd || end.value);
+  return targetBalance(report.candidate,byId("closing").value,byId("balance-date").value);
 }
+const balanceInfo = byId("balance-info");
+byId("balance-help").onclick = () => balanceInfo.showModal();
+byId("close-balance-info").onclick = () => balanceInfo.close();
 function describeTarget() {
   const {closing,balanceDate} = target();
   const manual = !!byId("closing").value.trim();
+  const input = byId("closing");
+  input.required = !report.candidate || balanceDate !== report.candidate.date;
+  input.setCustomValidity(closing != null ? "" : manual
+    ? "Use 2066.25, -2066.25 or 0.00. Group thousands as 2,066.25. Use up to 34 whole digits and 8 decimal places."
+    : "Enter the bank’s posted balance for this date, including zero if applicable.");
   let scope = byId("effective-audit-scope");
   if (!scope) {
     scope = document.createElement("p");
@@ -514,10 +555,10 @@ function describeTarget() {
     byId("target-summary").after(scope);
   }
   scope.textContent = report.evidenceStart ? "Requested: " + start.value + " through " + end.value +
-    " · Effective audit: " + report.evidenceStart + " through " + balanceDate +
-    " (start inferred from first CSV transaction). Dates outside this scope remain unverified. Confirm the CSV contains all activity within this interval." : "No valid CSV transactions in the requested period.";
+    " · Effective audit: " + report.evidenceStart + " through " + (balanceDate || "date required") +
+    " (start inferred from first CSV transaction, using mapped posting dates when available). Dates outside this scope remain unverified. Confirm the CSV contains all activity within this interval." : "No valid CSV transactions in the requested period.";
   byId("target-summary").textContent = closing == null
-    ? "No verified CSV balance. Enter a posted balance to check the ending balance, or leave it blank to compare transactions only."
+    ? manual ? "Check the balance format below." : "A posted balance is required for this date."
     : account.selectedOptions[0].dataset.currency + " " + closing + " on " + balanceDate +
       (manual ? " · Entered manually." : " · From your bank CSV.") +
       " Rocketfly III will check Firefly against this balance." +
@@ -551,7 +592,7 @@ byId("compare").addEventListener("submit", async event => {
   const checkpoint = target();
   const effectiveStart = report.evidenceStart;
   const effectiveEnd = checkpoint.balanceDate;
-  if (!effectiveStart || effectiveEnd < report.evidenceEnd || effectiveEnd > end.value) {
+  if (checkpoint.closing == null || !validCutoff(effectiveEnd, report.evidenceEnd, end.value)) {
     message.textContent = "Provide valid CSV activity and a closing date on or after the last included transaction, within the requested period.";
     return;
   }

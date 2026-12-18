@@ -1,8 +1,26 @@
 // The CSV target is independent of the Firefly ledger. Never infer it from
 // Firefly's opening balance, since that could hide an opening discrepancy.
-export function targetBalance(candidate, value, date, end) {
-  if (value.trim()) return {closing:value.trim(),balanceDate:date};
-  return {closing:candidate?.value ?? null,balanceDate:candidate?.date ?? end};
+export function targetBalance(candidate, value, date) {
+  const raw = value.trim();
+  if (!raw && candidate && date === candidate.date)
+    return {closing:candidate.value,balanceDate:date};
+  const valid = /^[+-]?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:[.][0-9]{1,8})?$/.test(raw);
+  const normalized = raw.replaceAll(",", "").replace(/^[+]/, "");
+  const closing = valid && /^-?[0-9]{1,34}(?:[.][0-9]{1,8})?$/.test(normalized) ? normalized : null;
+  return {closing,balanceDate:date};
+}
+
+export function openingRange(start, end, openingDate) {
+  const opening = openingDate?.slice(0,10);
+  if (!opening || start > opening) return null;
+  if (end <= opening) return {opening, suggested:null};
+  const next = new Date(opening + "T00:00:00Z");
+  next.setUTCDate(next.getUTCDate() + 1);
+  return {opening, suggested:next.toISOString().slice(0,10)};
+}
+
+export function validCutoff(date, latest, end) {
+  return Boolean(latest && date && date >= latest && date <= end);
 }
 
 export function guideSteps(standard, repeats, completed=false) {

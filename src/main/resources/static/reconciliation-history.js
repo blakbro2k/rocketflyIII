@@ -55,6 +55,18 @@ export function verificationError(error) {
   return "Comparison completed. Verification failed" + (error.status ? " (HTTP " + error.status + ")" : "") + ". " + reason;
 }
 
+export function balanceDates(start, closing, openingDate) {
+  const previous = new Date(start + "T00:00:00Z");
+  previous.setUTCDate(previous.getUTCDate() - 1);
+  const prior = previous.toISOString().slice(0,10);
+  const initial = openingDate?.slice(0,10);
+  const dates = "Opening balance as of " + prior + " · Closing balance as of " + closing + ".";
+  return initial && prior < initial
+    ? dates + " Firefly recorded the initial balance on " + initial +
+      ", after the opening snapshot. The opening amount shown excludes that entry."
+    : dates;
+}
+
 export async function verify(bank, comparison, options, current, selection) {
   const panel = byId("verification");
   panel.hidden = false;
@@ -96,7 +108,7 @@ export async function verify(bank, comparison, options, current, selection) {
     }
     const date = document.createElement("small");
     date.className = "balance-date";
-    date.textContent = "Closing balance date: " + options.balanceDate;
+    date.textContent = balanceDates(options.start, options.balanceDate, check.openingDate);
     function metric(label) {
       const row = document.createElement("p");
       row.className = "balance-metric";

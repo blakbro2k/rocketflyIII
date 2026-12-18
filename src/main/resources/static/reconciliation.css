@@ -161,8 +161,8 @@
 #verification .balance-gap-nonzero { color: #a12626; }
 #verification.discrepancy .balance-gap-zero { color: #c6ffda; }
 #verification.discrepancy .balance-gap-nonzero { color: white; }
-#findings button, #findings > a, #opening-check button { margin: .45rem .6rem .45rem 0; }
-#opening-check { background: #fff4ce; padding: 1rem; border-radius: .45rem; }
+#findings button, #findings > a, #opening-check button, #opening-range button { margin: .45rem .6rem .45rem 0; }
+#opening-check, #opening-range { background: #fff4ce; padding: 1rem; border-radius: .45rem; }
 #findings small { display: block; overflow-wrap: anywhere; }
 #findings td:first-child { overflow-wrap: anywhere; }
 #date-advice { padding: .8rem; background: #efebfa; border-radius: .4rem; margin-block: .75rem; }

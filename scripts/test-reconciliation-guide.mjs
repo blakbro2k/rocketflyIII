@@ -1,14 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {targetBalance,guideSteps,guideStatus,setupGuide} from "../src/main/resources/static/reconciliation-guide.js";
+import {openingRange,validCutoff,targetBalance,guideSteps,guideStatus,setupGuide} from "../src/main/resources/static/reconciliation-guide.js";
 import {projectImport,investigate} from "../src/main/resources/static/reconciliation-findings.js";
 
 test("A CSV target keeps its own date unless a posted amount and date override it", () => {
   const csv = {value:"450.70",date:"2025-02-17"};
   const end = "2025-02-22";
-  assert.deepEqual(targetBalance(csv,"",end,end),{closing:"450.70",balanceDate:csv.date});
-  assert.deepEqual(targetBalance(csv,"0","2025-02-20",end),{closing:"0",balanceDate:"2025-02-20"});
-  assert.deepEqual(targetBalance(null,"",end,end),{closing:null,balanceDate:end});
+  assert.deepEqual(targetBalance(csv,"",csv.date),{closing:"450.70",balanceDate:csv.date});
+  assert.deepEqual(targetBalance(csv,"0","2025-02-20"),{closing:"0",balanceDate:"2025-02-20"});
+  assert.deepEqual(targetBalance(null,"",end),{closing:null,balanceDate:end});
 });
 
 test("Only applicable steps are numbered, including a repeat-only comparison", () => {
@@ -55,4 +55,34 @@ test("Both files must be requested for the same selection before the verificatio
   setupGuide({standard:false,held:3,selection,completed:true});
   assert.equal(el("verified-panel").hidden,false);
   assert.match(el("import-heading").textContent,/Step 4/);
+});
+
+test("Posted balances preserve sign, grouping and exact decimals", () => {
+  const date = "2025-01-30";
+  for (const value of ["2066.25", "-2066.25", "0.00", "0", "-0.00000001", "2,066.25", "-2,066.25", "+1,000"]) {
+    assert.equal(targetBalance(null,value,date).closing,value.replace(/[+,]/g,""));
+  }
+  for (const value of ["", "  ", "1,23", "2.066,25", "1,2345", "1e3", "--5", "1.123456789", "9".repeat(35)]) {
+    assert.equal(targetBalance(null,value,date).closing,null);
+  }
+});
+
+test("A changed cutoff needs new evidence and must cover all included activity", () => {
+  const latest = "2025-01-30", end = "2025-01-31";
+  assert.equal(targetBalance({date:latest,value:"0.00"},"",end).closing,null);
+  for (const date of ["", "2025-01-29", "2025-02-01"]) assert.equal(validCutoff(date,latest,end),false);
+  for (const date of [latest,end]) assert.equal(validCutoff(date,latest,end),true);
+});
+
+test("Warn before or on the opening date and only suggest a day within the period", () => {
+  const opening = "2024-12-31";
+  for (const start of ["2024-01-01",opening]) {
+    assert.deepEqual(openingRange(start,"2026-12-31",opening+"T23:30:00-05:00"),
+      {opening,suggested:"2025-01-01"});
+  }
+  assert.equal(openingRange("2025-01-01","2026-12-31",opening),null);
+  assert.equal(openingRange("2024-01-01","2026-12-31",null),null);
+  for (const end of ["2024-12-30",opening])
+    assert.deepEqual(openingRange("2024-01-01",end,opening),{opening,suggested:null});
+  assert.equal(openingRange("2024-02-28","2024-02-29","2024-02-28").suggested,"2024-02-29");
 });
