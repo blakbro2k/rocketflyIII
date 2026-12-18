@@ -7,6 +7,10 @@ import com.asg.rocketflyiii.firefly.services.FireflyAccountService;
 import com.asg.rocketflyiii.config.FireflyProperties;
 import java.math.BigDecimal;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import org.springframework.dao.DuplicateKeyException;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -52,11 +56,20 @@ public class ReconciliationHistory {
             String bankOpen, String ledgerOpen, String outcome) {}
     public record History(List<Summary> recent, Summary lastSuccess) {}
 
-    private List<Summary> summaries(long id, boolean success) {
-        String filter = success ? " AND outcome IN ('Reconciled','Matched through CSV') ORDER BY run_id DESC LIMIT 1" : " ORDER BY run_id DESC LIMIT 10";
-        return db.sql("SELECT * FROM rf_reconciliation WHERE account_id=?" + filter).param(id)
+    // Historical comparisons remain intact. A legacy CSV match covers only its dated cutoff.
+    private static final String COMPLETED = """
+            outcome IN ('Reconciled', 'Matched through CSV')
+            AND balance_date BETWEEN period_start AND period_end
+            AND (balance_date = period_end OR outcome = 'Matched through CSV')
+            AND matched = bank_rows AND possible = 0 AND additional = 0
+            AND bank_close = ledger_close AND bank_open = ledger_open
+            """;
+
+    private List<Summary> summaries(long id) {
+        return db.sql("SELECT * FROM rf_reconciliation WHERE account_id=? AND " + COMPLETED
+                + " ORDER BY run_id DESC LIMIT 10").param(id)
                 .query((rs, i) -> new Summary(rs.getLong("checked_at"), rs.getDate("period_start").toLocalDate(),
-                    rs.getDate("period_end").toLocalDate(), rs.getString("currency"), rs.getInt("tolerance"),
+                    rs.getDate("balance_date").toLocalDate(), rs.getString("currency"), rs.getInt("tolerance"),
                     rs.getDate("balance_date").toLocalDate(), rs.getInt("bank_rows"), rs.getInt("matched"), rs.getInt("possible"), rs.getInt("additional"),
                     rs.getString("bank_close"), rs.getString("ledger_close"), rs.getString("bank_open"),
                     rs.getString("ledger_open"), rs.getString("outcome"))).list();
@@ -111,12 +124,10 @@ public class ReconciliationHistory {
                 SELECT account_id, period_start, balance_date, currency FROM rf_reconciliation
                 WHERE run_id IN (
                     SELECT MAX(run_id) FROM rf_reconciliation
-                    WHERE outcome IN ('Reconciled', 'Matched through CSV')
-                      AND matched = bank_rows AND possible = 0 AND additional = 0
-                      AND bank_close = ledger_close AND bank_open = ledger_open
+                    WHERE %s
                     GROUP BY account_id
                 )
-                """).query((rs, i) -> new MatchedPeriod(rs.getString("account_id"),
+                """.formatted(COMPLETED)).query((rs, i) -> new MatchedPeriod(rs.getString("account_id"),
                         rs.getDate("period_start").toLocalDate(), rs.getDate("balance_date").toLocalDate(),
                         rs.getString("currency"))).list().stream()
                 .filter(period -> scope.allows("account", period.accountId())).toList();
@@ -125,7 +136,8 @@ public class ReconciliationHistory {
     @GetMapping(PATH)
     public History history(@PathVariable long id) {
         requireAsset(id);
-        return new History(summaries(id, false), summaries(id, true).stream().findFirst().orElse(null));
+        var recent = summaries(id);
+        return new History(recent, recent.isEmpty() ? null : recent.getFirst());
     }
 
     private static void require(boolean valid) {
@@ -210,16 +222,59 @@ public class ReconciliationHistory {
         int missing = audit.rows().size() - matched - possible;
         var check = new BalanceCheck(open, ledgerOpen, close, ledgerClose, missing, possible,
                 possible == 0 ? additional : 0, boundary);
-        String outcome = check.outcome(asOf.equals(end));
-        db.sql("""
-                INSERT INTO rf_reconciliation (account_id, username, checked_at, period_start, period_end, balance_date,
-                    currency, tolerance, bank_rows, matched, possible, additional, bank_close, ledger_close,
-                    bank_open, ledger_open, outcome) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                """).params(id, profile.username(), System.currentTimeMillis(), start, end, asOf, audit.currency(),
-                audit.tolerance(), audit.rows().size(), matched, possible, additional, close, ledgerClose,
-                open, ledgerOpen, outcome).update();
+        String outcome = check.outcome();
+        if ("Reconciled".equals(outcome)) {
+            recordCompletion(id, profile.username(), audit, open, close);
+        }
         return new Result(outcome, plain(open), plain(ledgerOpen), plain(close), plain(ledgerClose),
                 plain(BalanceCheck.difference(close, ledgerClose)), noOpening, boundary, additional,
                 last.path("opening_balance_date").asText(""), scope.admin() ? fireflyUrl : null, ledger);
+    }
+
+    // A repeat check must still read the ledger. Deduplicate only after verification.
+    private void recordCompletion(long id, String user, Audit audit, BigDecimal open, BigDecimal close) {
+        String key = completionKey(audit, open, close);
+        int count = audit.rows().size();
+        try {
+            db.sql("""
+                    INSERT INTO rf_reconciliation (account_id, username, checked_at, period_start, period_end,
+                        balance_date, currency, tolerance, bank_rows, matched, possible, additional, bank_close,
+                        ledger_close, bank_open, ledger_open, outcome, completion_key)
+                    SELECT ?,?,?,?,?,?,?,?,?,?,0,0,?,?,?,?,'Reconciled',? WHERE NOT EXISTS (
+                        SELECT 1 FROM rf_reconciliation WHERE account_id=? AND
+                            (completion_key=? OR (completion_key IS NULL AND period_start=? AND balance_date=?
+                            AND currency=? AND bank_rows=? AND bank_open=? AND bank_close=? AND %s))
+                    )
+                    """.formatted(COMPLETED))
+                    .params(id, user, System.currentTimeMillis(), audit.start(), audit.end(), audit.balanceDate(),
+                            audit.currency(), audit.tolerance(), count, count, close, close, open, open, key,
+                            id, key, audit.start(), audit.balanceDate(), audit.currency(), count, open, close)
+                    .update();
+        } catch (DuplicateKeyException race) {
+            // A concurrent verifier may have saved the identical completion first.
+            if (db.sql("SELECT COUNT(*) FROM rf_reconciliation WHERE account_id=? AND completion_key=?")
+                    .params(id, key).query(Long.class).single() == 0) throw race;
+        }
+    }
+
+    private static String completionKey(Audit audit, BigDecimal open, BigDecimal close) {
+        try {
+            var digest = MessageDigest.getInstance("SHA-256");
+            var header = List.of(audit.start(), audit.end(), audit.currency(),
+                    open.stripTrailingZeros(), close.stripTrailingZeros());
+            digest.update(header.toString().getBytes(StandardCharsets.UTF_8));
+            // Frame fields separately, sort by journal and retain no raw statement rows.
+            audit.rows().stream().sorted(Comparator.comparing(Row::journal)).forEach(row -> {
+                for (var field : List.of(row.journal(), row.date().toString(),
+                        money(row.amount()).stripTrailingZeros().toPlainString(), normalize(row.description()))) {
+                    byte[] bytes = field.getBytes(StandardCharsets.UTF_8);
+                    digest.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.length).array());
+                    digest.update(bytes);
+                }
+            });
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 }
