@@ -38,12 +38,18 @@ export function guideStatus(check, findings) {
 
 // Downloads only advance the instructions. Only a fresh comparison can
 // confirm an import or make the verified repeat batch available.
-export function setupGuide({standard,held,completed,selection}) {
+export function setupGuide({standard,held,completed,selection,downloaded=[]}) {
   const el = id => document.getElementById(id);
   const steps = guideSteps(standard,held,completed);
   const offset = completed ? 3 : 0;
-  let current = 0;
-  const files = new Set();
+  const files = new Set(downloaded);
+  let current = files.size;
+  function downloadStatus() {
+    el("export-status").textContent = files.size === 2
+      ? "Both downloads requested. Import this pair once in Firefly III Data Importer."
+      : "Now download the matching " + (files.has("csv") ? "JSON" : "CSV") + " file.";
+  }
+  if (files.size) downloadStatus();
   function render() {
     const list = el("guide-steps");
     list.replaceChildren();
@@ -75,16 +81,14 @@ export function setupGuide({standard,held,completed,selection}) {
   }
   el("guide-continue").onclick = () => { if (selection.count) go(1); };
   el("guide-back").onclick = () => go(current-1);
-  el("guide-next").onclick = () => go(2);
+  el("guide-next").onclick = () => { if (files.size === 2) go(2); };
   render();
   return {
     reset() { files.clear(); current=0; render(); },
     downloaded(ext) {
       files.add(ext);
       render();
-      el("export-status").textContent = files.size === 2
-        ? "Both downloads requested. Import this pair once in Firefly III Data Importer."
-        : "Now download the matching " + (ext === "csv" ? "JSON" : "CSV") + " file.";
+      downloadStatus();
     }
   };
 }

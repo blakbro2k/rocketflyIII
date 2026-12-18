@@ -1,7 +1,7 @@
 import {setupGuide,targetBalance,validCutoff,openingRange} from "./reconciliation-guide.js";
 import { checkAccount, loadHistory, verify } from "./reconciliation-history.js";
 import { recommendDate, closingCandidate, parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
-import { importStage, importFiles } from "./reconciliation-export.js";
+import { importStage, importFiles, batchScope, resumeBatch, recordDownload } from "./reconciliation-export.js";
 import { reconcile } from "./reconcile-ledger.js";
 import { api } from "./access-ui.js";
 import { monthPicker } from "./settings.js";
@@ -180,9 +180,12 @@ const aliases = {
   amount:["amount","signed amount"], debit:["debit","withdrawal"], credit:["credit","deposit"],
   balance:["balance","running balance"], currency:["currency","currency code"], account:["account number","statement account number"]
 };
-function resetCsv() {
+function resetAuditTag() {
   auditTag = auditStamp = ""; tagLocked = false;
   byId("audit-name").disabled = false; byId("audit-name").value = ""; byId("audit-tag-status").textContent = "";
+}
+function resetCsv() {
+  resetAuditTag();
   clearComparison();
   readVersion++;
   csv.value = "";
@@ -324,6 +327,7 @@ function readColumns() {
   } catch (error) { feedback.textContent = error.message; }
 }
 csv.addEventListener("change", async () => {
+  resetAuditTag();
   clearComparison();
   const version = ++readVersion, file = csv.files[0];
   report = null; source = ""; records = [];
@@ -576,7 +580,7 @@ byId("compare").addEventListener("invalid",event => {
 account.addEventListener("change", loadHistory);
 byId("compare").addEventListener("input", () => {
   clearComparison();
-  if (report) { report.standardLines = null; describeTarget(); renderPage(); }
+  if (report) { report.standardLines = null; report.receipt = null; describeTarget(); renderPage(); }
 });
 byId("compare").addEventListener("submit", async event => {
   event.preventDefault();
@@ -649,10 +653,19 @@ byId("compare").addEventListener("submit", async event => {
 
 function prepareExport(bank, params, tolerance) {
 
-  const {eligible,held,groups} = importStage(report.rows, comparison.results);
+  const stage = importStage(report.rows, comparison.results);
+  const {eligible,held,groups} = stage;
+  const choice = account.selectedOptions[0];
+  const owner = {id:choice.value, name:choice.text, currency:choice.dataset.currency};
+  const scope = results => batchScope(results === comparison.results ? stage : importStage(report.rows, results),
+    results, owner, params, auditTag);
   const standard = eligible.length > 0;
   if (standard) report.standardLines = [...new Set([...(report.standardLines || []), ...eligible.map(row => row.line)])];
   const completed = !standard && !!report.standardLines?.every(line => comparison.journals.has(line));
+  const previous = report.receipt;
+  const restored = resumeBatch(previous, scope(comparison.results),
+    report.rows, owner, !standard, auditTag);
+  report.receipt = restored;
   let guide;
   byId("export-again").onclick = () => {
     byId("compare").requestSubmit();
@@ -678,6 +691,8 @@ function prepareExport(bank, params, tolerance) {
     label.className = "check-row";
     const box = document.createElement("input");
     box.type = "checkbox";
+    box.checked = !!restored && group.missing.every(row => restored.lines.has(row.line));
+    if (box.checked) group.missing.forEach(row => approved.add(row));
     box.onchange = () => {
       for (const row of group.missing) {
         if (box.checked) approved.add(row);
@@ -690,7 +705,7 @@ function prepareExport(bank, params, tolerance) {
     verifiedList.append(item);
   }
 
-  const selected = new Set(eligible);
+  const selected = new Set(eligible.filter(row => !restored || restored.lines.has(row.line)));
   const panel = byId("export-panel");
   const list = byId("export-rows");
   const buttons = [byId("export-csv"), byId("export-json")];
@@ -709,7 +724,11 @@ function prepareExport(bank, params, tolerance) {
       .filter(row => row.date <= cutoff).reduce((total,row) => total + row.amount,0n);
     selection.approved = approved.size;
     selection.notify?.();
-    guide?.reset();
+    if (guide) {
+      report.receipt = null;
+      byId("batch-status").textContent = "";
+      guide.reset();
+    }
     repeatButtons.forEach(button => { button.hidden = !approved.size; });
     byId("repeat-caution").hidden = !approved.size;
     byId("export-count").hidden = !standard;
@@ -723,7 +742,7 @@ function prepareExport(bank, params, tolerance) {
     label.className = "check-row";
     const box = document.createElement("input");
     box.type = "checkbox";
-    box.checked = true;
+    box.checked = selected.has(row);
     box.onchange = () => {
       if (box.checked) selected.add(row);
       else selected.delete(row);
@@ -738,7 +757,11 @@ function prepareExport(bank, params, tolerance) {
   byId("export-help").hidden = !eligible.length;
   selection.showGuide = () => {
     if (!standard && !held) return;
-    guide = setupGuide({standard,held,completed,selection});
+    guide = setupGuide({standard,held,completed,selection,downloaded:restored?.downloaded});
+    byId("batch-status").textContent = restored
+      ? "Unchanged batch. Previous download requests retained. Firefly still has missing transactions."
+      : previous && previous.verified !== standard
+        ? "Outstanding transactions changed. Discard the old files and review this batch." : "";
     panel.hidden = false;
     if (!tagLocked) {
       if (!byId("audit-name").value) byId("audit-name").value = suggestedAuditName();
@@ -754,6 +777,7 @@ function prepareExport(bank, params, tolerance) {
 
   async function download(ext, verified) {
     const version = comparisonVersion, selection = selectionVersion;
+    if (verified === standard) return;
     const rows = report.rows.filter(row => (verified ? approved : selected).has(row));
     if (!rows.length || (verified && !groups.length)) return;
     try {
@@ -761,10 +785,9 @@ function prepareExport(bank, params, tolerance) {
       const ledger = await api(endpoint + params);
       if (version !== comparisonVersion || selection !== selectionVersion) return;
       const fresh = reconcile(bank, ledger, params.get("start"), params.get("end"), tolerance);
-      const standardOutstanding = verified && importStage(report.rows, fresh.results).eligible.length > 0;
-      const changed = verified && groups.some(group => group.missing.some(row => approved.has(row)) &&
-        group.rows.some(row => fresh.results.get(row.line) !== comparison.results.get(row.line)));
-      if (standardOutstanding || changed || rows.some(row => fresh.results.get(row.line) !== "No Firefly match found")) {
+      if (scope(fresh.results) !== scope(comparison.results) ||
+          rows.some(row => fresh.results.get(row.line) !== "No Firefly match found")) {
+        report.receipt = null;
         clearComparison();
         renderPage();
         const message = byId("comparison-status");
@@ -775,10 +798,7 @@ function prepareExport(bank, params, tolerance) {
       if (!auditTag) { await resolveTag(); byId("export-status").textContent = "Review the audit tag, then download again."; return; }
       if (await resolveTag()) { byId("export-status").textContent = "Audit tag changed. Review it and download again."; return; }
       if (version !== comparisonVersion || selection !== selectionVersion) return;
-      const choice = account.selectedOptions[0];
-      const files = importFiles(rows, {
-        id:choice.value, name:choice.text, currency:choice.dataset.currency
-      }, verified, auditTag);
+      const files = importFiles(rows, owner, verified, auditTag);
       tagLocked = true; byId("audit-name").disabled = true;
       const url = URL.createObjectURL(new Blob([files[ext]], {
         type:ext === "csv" ? "text/csv;charset=utf-8" : "application/json"
@@ -788,6 +808,8 @@ function prepareExport(bank, params, tolerance) {
       link.download = "audit-" + choice.value + "-" + params.get("start") + "_to_" + params.get("end") + (verified ? "-verified-repeats." : "-standard.") + ext;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
+      report.receipt = recordDownload(report.receipt, scope(comparison.results), rows, files, ext);
+      byId("batch-status").textContent = "";
       guide.downloaded(ext);
     } catch (error) {
       if (version === comparisonVersion) byId("export-status").textContent = error.message;
