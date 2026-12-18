@@ -71,7 +71,7 @@ export async function verify(bank, comparison, options, current, selection) {
   const panel = byId("verification");
   panel.hidden = false;
   panel.className = "pending";
-  panel.textContent = "Checking balances and saving this comparison…";
+  panel.textContent = "Checking transactions and balances against Firefly III…";
   const rows = bank.map(({line,date,amount,description}) => {
     const journal = comparison.journals.get(line) ?? null;
     return {date, amount, description:journal ? description : "", journal, possible:comparison.possibleLines.has(line)};
@@ -82,7 +82,7 @@ export async function verify(bank, comparison, options, current, selection) {
     if (!current()) return;
     const title = document.createElement("strong");
     const matched = check.outcome === "Reconciled" || check.outcome === "Matched through CSV";
-    title.textContent = matched ? "Firefly III balances match your bank records through " + options.balanceDate + "."
+    title.textContent = matched ? "Transactions and balances verified from " + options.start + " through " + options.balanceDate + "."
       : check.outcome + " · " + options.currency;
     panel.className = matched ? "verified" :
       check.outcome === "Unreconciled" ? "discrepancy" : "pending";
