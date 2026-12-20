@@ -47,16 +47,28 @@ export function importFiles(rows, account, verified = false, tag = "") {
   const id = Number(account.id);
   if (!rows.length || !Number.isSafeInteger(id) || id <= 0) throw Error("Select missing rows and a valid account.");
   const fields = tag ? [...columns, ["Audit tag", "tags-comma"]] : columns;
+  const opposingColumn = fields.findIndex(([,role])=>role === "opposing-name");
+  const mappings = new Map();
   const lines = [csvLine(fields.map(([name]) => name))];
   for (const row of rows) {
+    const opposing = row.opposing;
+    if (!opposing?.name?.trim()) throw Error("Resolve the opposing account for line " + row.line + ".");
+    const target = opposing.id == null ? null : Number(opposing.id);
+    if (target != null && (!Number.isSafeInteger(target) || target <= 0 || target === id))
+      throw Error("Invalid opposing account ID.");
+    if (mappings.has(opposing.name) && mappings.get(opposing.name) !== target)
+      throw Error("Conflicting account IDs for the same name.");
+    mappings.set(opposing.name,target);
     lines.push(csvLine([row.line, row.date, row.description, displayMoney(row.amount),
-      account.currency, account.name, row.description, ...(tag ? [tag] : [])]));
+      account.currency, account.name, opposing.name, ...(tag ? [tag] : [])]));
   }
+  const existing = [...mappings].filter(([,id])=>id != null);
   const config = {
     version:3, flow:"file", content_type:"csv", conversion:false, date:"Y-m-d",
     default_account:id, delimiter:"comma", headers:true, rules:true, webhooks:false,
     skip_form:false, add_import_tag:true, roles:fields.map(([,role]) => role),
-    do_mapping:fields.map(() => false), mapping:[],
+    do_mapping:fields.map((_,i) => i === opposingColumn && existing.length > 0),
+    mapping:existing.length ? {[opposingColumn]:Object.fromEntries(existing)} : [],
     duplicate_detection_method:verified ? "none" : "classic",
     ignore_duplicate_lines:!verified, ignore_duplicate_transactions:!verified,
     unique_column_index:0, unique_column_type:""
@@ -78,6 +90,7 @@ export function resumeBatch(receipt, scope, rows, account, verified, tag) {
   if (!receipt || !scope || receipt.scope !== scope) return null;
   const selected = rows.filter(row => receipt.lines.has(row.line));
   if (!selected.length || selected.length !== receipt.lines.size) return null;
+  if (selected.some(row=>!row.opposing)) return null;
   const files = importFiles(selected, account, verified, tag);
   return files.csv === receipt.csv && files.json === receipt.json ? receipt : null;
 }

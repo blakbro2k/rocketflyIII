@@ -4,7 +4,7 @@ import {parseCsv} from "../src/main/resources/static/bank-csv.js";
 import {batchScope, resumeBatch, recordDownload, importStage, exportSelection, importFiles, repeatGroups} from "../src/main/resources/static/reconciliation-export.js";
 
 test("Standard export pairs the selected bank rows with importer v3 roles", () => {
-  const base = {problems:[], date:"2025-01-03", description:'Store, "Main"\nBranch', amount:-123456789n};
+  const base = {problems:[],opposing:{name:"Store"}, date:"2025-01-03", description:'Store, "Main"\nBranch', amount:-123456789n};
   const rows = Array.from({length:6}, (_,i) => ({...base, line:i+2}));
   rows[2].repeat = true;
   rows[3].outside = true;
@@ -18,7 +18,7 @@ test("Standard export pairs the selected bank rows with importer v3 roles", () =
   const [header, data] = parseCsv(pair.csv);
   const config = JSON.parse(pair.json);
   assert.equal(header.fields.length, config.roles.length);
-  assert.deepEqual(data.fields, ["2", base.date, base.description, "-1.23456789", "USD", "Checking", base.description]);
+  assert.deepEqual(data.fields, ["2", base.date, base.description, "-1.23456789", "USD", "Checking", "Store"]);
   assert.equal(config.default_account, 12);
   assert.equal(config.ignore_duplicate_transactions, true);
 });
@@ -27,7 +27,7 @@ import {reconcile} from "../src/main/resources/static/reconcile-ledger.js";
 
 const account = {id:"9", name:"Checking", currency:"USD"};
 const bank = [2,3].map(line => ({line, date:"2025-03-18", amount:"-15.00", currency:"USD", description:"Store"}));
-const repeated = bank.map(row => ({...row, repeat:true, repeatGroup:2, problems:[], amount:-1500000000n}));
+const repeated = bank.map(row => ({...row, repeat:true, repeatGroup:2, problems:[],opposing:{name:"Store"}, amount:-1500000000n}));
 for (const count of [0,1,2]) {
   test("Verified repeats with " + count + " existing matches", () => {
     const ledger = bank.slice(0,count).map(row => ({...row, journal:row.line}));
@@ -55,7 +55,7 @@ test("Possible matches and ordinary rows cannot enter the verified batch", () =>
 });
 
 test("Repeat verification requires a fresh comparison with no outstanding standard rows", () => {
-  const rows = [1,2,3,4].map(line => ({line,problems:[],repeat:line>2,repeatGroup:"pair"}));
+  const rows = [1,2,3,4].map(line => ({line,problems:[],opposing:{name:"Store"},repeat:line>2,repeatGroup:"pair"}));
   const results = new Map(rows.map(row=>[row.line,"No Firefly match found"]));
   const first = importStage(rows,results);
   assert.equal(first.held,2);
@@ -74,7 +74,7 @@ test("Repeat verification requires a fresh comparison with no outstanding standa
 
 test("Resume only the same selection, account, date range, tag and exact file pair", () => {
   const owner = {id:"12",name:"Checking",currency:"USD"};
-  const rows = [3,4].map(line=>({line, date:"2025-01-03",description:"Bill",amount:-500000000n,problems:[]}));
+  const rows = [3,4].map(line=>({line, date:"2025-01-03",description:"Bill",amount:-500000000n,problems:[],opposing:{name:"Store"}}));
   const results = new Map(rows.map(row=>[row.line,"No Firefly match found"]));
   const scope = (account=owner,period="start=2025-01-01&end=2025-01-31",tag="A") =>
     batchScope(importStage(rows,results),results,account,period,tag);
@@ -103,7 +103,7 @@ test("Resume only the same selection, account, date range, tag and exact file pa
 test("Verified repeats cannot reuse standard requests or changed group confirmations", () => {
   const owner = {id:"12",name:"Checking",currency:"USD"};
   const rows = [2,3,4].map(line=>({line, date:"2025-01-03",description:"Bill",amount:-500000000n,
-    problems:[],repeat:line!==2,repeatGroup:3}));
+    problems:[],opposing:{name:"Store"},repeat:line!==2,repeatGroup:3}));
   const results = new Map(rows.map(row=>[row.line,"No Firefly match found"]));
   const scope = () => batchScope(importStage(rows,results),results,owner,"period","A");
   const standard = recordDownload(null,scope(),[rows[0]],importFiles([rows[0]],owner,false,"A"),"csv");
@@ -115,4 +115,25 @@ test("Verified repeats cannot reuse standard requests or changed group confirmat
   assert.deepEqual([...resumeBatch(receipt,scope(),rows,owner,true,"A").downloaded],["json"]);
   results.set(3,"Matched · Firefly #11");
   assert.equal(resumeBatch(receipt,scope(),rows,owner,true,"A"),null);
+});
+
+test("Both passes preserve raw descriptions, map approved IDs and leave new names unmapped", () => {
+  for (const repeat of [false,true]) {
+    const rows = [{name:"Shop",id:"44"},{name:"New store"}].map((opposing,line)=>({
+      opposing,repeat,line,date:"2025-02-01",description:"ATM / STORE #1",amount:-300000000n,problems:[]
+    }));
+    const files = importFiles(rows,account,repeat,"Audit-test");
+    const config = JSON.parse(files.json);
+    const col = config.roles.indexOf("opposing-name");
+    assert.equal(config.do_mapping[col],true);
+    assert.deepEqual(config.mapping,{[col]:{Shop:44}});
+    assert.deepEqual(parseCsv(files.csv).slice(1).map(r=>[r.fields[2],r.fields[col]]),
+      [["ATM / STORE #1","Shop"],["ATM / STORE #1","New store"]]);
+    const receipt = recordDownload(null,"same",rows,files,"csv");
+    rows[0].opposing.id = "55";
+    assert.equal(resumeBatch(receipt,"same",rows,account,repeat,"Audit-test"),null);
+    rows[0].opposing = null;
+    assert.equal(resumeBatch(receipt,"same",rows,account,repeat,"Audit-test"),null);
+    assert.throws(()=>importFiles(rows,account,repeat),/Resolve/);
+  }
 });

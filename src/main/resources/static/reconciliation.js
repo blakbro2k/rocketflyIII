@@ -1,3 +1,4 @@
+import {mappingSuggestions, permittedAccounts, directory, prepareMappings, mappingReview, mappingProblems} from "./opposing-accounts.js";
 import {setupGuide,targetBalance,validCutoff,openingRange} from "./reconciliation-guide.js";
 import { checkAccount, loadHistory, verify } from "./reconciliation-history.js";
 import { recommendDate, closingCandidate, parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
@@ -158,6 +159,7 @@ function clearComparison() {
   byId("comparison-status").hidden = false;
   byId("verified-rows").replaceChildren();
   byId("export-rows").replaceChildren();
+  byId("mapping-review").replaceChildren();
   byId("export-status").textContent = "";
   byId("comparison-status").textContent = "";
   byId("possible-matches").hidden = true;
@@ -642,7 +644,24 @@ byId("compare").addEventListener("submit", async event => {
     possible.hidden = !possibleList.childElementCount;
     possible.open = possibleList.childElementCount <= 10;
     possible.querySelector("summary").textContent = "Possible matches to review (" + possibleList.childElementCount + ")";
-    const selection = prepareExport(bank, params, tolerance);
+    let accounts = [], history = entries;
+    if (missing) {
+      const root = "/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/";
+      const before = new Date(effectiveStart + "T00:00:00Z");
+      before.setUTCDate(before.getUTCDate() - tolerance - 1);
+      const last = before.toISOString().slice(0,10);
+      before.setUTCDate(before.getUTCDate() - 89);
+      const prior = new URLSearchParams({start:before.toISOString().slice(0,10),end:last,tolerance:0});
+      const [permitted, earlier] = await Promise.all([
+        api(root + "counterparties"), api(root + "ledger?" + prior).catch(() => null)
+      ]);
+      if (version !== comparisonVersion) return;
+      accounts = permittedAccounts(permitted, account.value);
+      if (earlier) history = entries.concat(earlier);
+      byId("mapping-history").textContent = earlier ? "" :
+        "Earlier history unavailable. Suggestions use account names and the current comparison only.";
+    }
+    const selection = prepareExport(bank, params, tolerance, accounts, history);
     void verify(bank, comparison, {start:effectiveStart, end:effectiveEnd, tolerance, currency,
       ...checkpoint, requestedStart:start.value, requestedEnd:end.value}, () => version === comparisonVersion, selection);
     renderPage();
@@ -651,7 +670,7 @@ byId("compare").addEventListener("submit", async event => {
   }
 });
 
-function prepareExport(bank, params, tolerance) {
+function prepareExport(bank, params, tolerance, accounts, history) {
 
   const stage = importStage(report.rows, comparison.results);
   const {eligible,held,groups} = stage;
@@ -662,6 +681,12 @@ function prepareExport(bank, params, tolerance) {
   const standard = eligible.length > 0;
   if (standard) report.standardLines = [...new Set([...(report.standardLines || []), ...eligible.map(row => row.line)])];
   const completed = !standard && !!report.standardLines?.every(line => comparison.journals.has(line));
+  const candidates = standard ? eligible : groups.flatMap(group => group.missing);
+  const index = directory(accounts);
+  const missingLines = new Set(candidates.map(row=>row.line));
+  const suggestions = mappingSuggestions(bank.filter(row=>missingLines.has(row.line)),history,accounts);
+  prepareMappings(candidates,suggestions,index);
+  const review = mappingReview(byId("mapping-review"),accounts,index,suggestions,update);
   const previous = report.receipt;
   const restored = resumeBatch(previous, scope(comparison.results),
     report.rows, owner, !standard, auditTag);
@@ -712,13 +737,14 @@ function prepareExport(bank, params, tolerance) {
   const selection = {notify:null};
   let selectionVersion = 0;
 
-  function update() {
+  function update(keepFocus=false) {
     selectionVersion++;
     byId("export-status").textContent = "";
     const net = [...approved].reduce((sum,row) => sum + row.amount, 0n);
     byId("verified-count").textContent = approved.size + " of " + held +
       " missing repeats selected · Net change " + account.selectedOptions[0].dataset.currency + " " + displayMoney(net);
     selection.count = approved.size + selected.size;
+    selection.unresolved = review(candidates.filter(row=>selected.has(row) || approved.has(row)),keepFocus);
     selection.net = [...selected].reduce((total,row) => total + row.amount,net);
     selection.netThrough = cutoff => [...selected, ...approved]
       .filter(row => row.date <= cutoff).reduce((total,row) => total + row.amount,0n);
@@ -779,11 +805,22 @@ function prepareExport(bank, params, tolerance) {
     const version = comparisonVersion, selection = selectionVersion;
     if (verified === standard) return;
     const rows = report.rows.filter(row => (verified ? approved : selected).has(row));
-    if (!rows.length || (verified && !groups.length)) return;
+    if (!rows.length || selection.unresolved || (verified && !groups.length)) return;
     try {
       const endpoint = "/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/ledger?";
-      const ledger = await api(endpoint + params);
+      const [ledger, permitted] = await Promise.all([
+        api(endpoint + params),
+        api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/counterparties")
+      ]);
       if (version !== comparisonVersion || selection !== selectionVersion) return;
+      if (mappingProblems(rows,directory(permittedAccounts(permitted,owner.id))).size) {
+        report.receipt = null;
+        clearComparison();
+        renderPage();
+        byId("comparison-status").textContent = "Opposing accounts changed. Discard earlier files and compare again.";
+        byId("comparison-status").scrollIntoView();
+        return;
+      }
       const fresh = reconcile(bank, ledger, params.get("start"), params.get("end"), tolerance);
       if (scope(fresh.results) !== scope(comparison.results) ||
           rows.some(row => fresh.results.get(row.line) !== "No Firefly match found")) {
