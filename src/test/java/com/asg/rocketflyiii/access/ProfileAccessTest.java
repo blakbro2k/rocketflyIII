@@ -266,6 +266,18 @@ class ProfileAccessTest {
         String payload = """
                 {"start":"2025-01-31","end":"2025-01-31","currency":"USD","tolerance":0,"closing":"25","balanceDate":"2025-01-31","rows":[]}
                 """;
+        String missing = payload.replace("\"25\"", "\"30\"").replace("[]", """
+                [{"date":"2025-01-31","description":"","amount":"5","possible":false}]
+                """);
+        for (String failed : List.of(payload.replace("\"25\"", "\"22\""), missing,
+                missing.replace("false", "true"))) {
+            mvc.perform(withToken(post(audit + "/history").contentType("application/json").content(failed), family))
+                    .andExpect(status().isOk());
+        }
+        mvc.perform(get(audit + "/history").session(family)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.recent").isEmpty()).andExpect(jsonPath("$.lastSuccess").isEmpty());
+        mvc.perform(withToken(post(audit + "/history").contentType("application/json").content(payload), family))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("Reconciled"));
         mvc.perform(withToken(post(audit + "/history").contentType("application/json").content(payload), family))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("Reconciled"));
         mvc.perform(withToken(post(audit + "/history").contentType("application/json")
@@ -281,6 +293,27 @@ class ProfileAccessTest {
         mvc.perform(get(audit + "/history").session(admin)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.recent[0].outcome").value("Reconciled"))
                 .andExpect(jsonPath("$.lastSuccess.outcome").value("Reconciled"));
+        mvc.perform(get(audit + "/history").session(family)).andExpect(jsonPath("$.recent.length()").value(1));
+        // A real post-import check must see the journal and both dated balances.
+        when(firefly.getAccountTransactions(101, asOf, asOf, 1)).thenReturn(new FireflyPage(
+                List.of(json.readTree("""
+                        {"id":"17","attributes":{"transactions":[{"transaction_journal_id":"19",
+                        "date":"2025-01-31","amount":"5","currency_code":"USD","destination_id":"101",
+                        "source_id":"201","description":"Refund"}]}}
+                        """)), new FireflyMeta(new FireflyPagination(1, 1, 50, 1, 1))));
+        when(firefly.getDatedAccount(101, asOf)).thenReturn(json.readTree("""
+                {"type":"asset","currency_code":"USD","current_balance":"30","current_balance_date":"2025-01-31"}
+                """));
+        mvc.perform(withToken(post(audit + "/history").contentType("application/json").content(payload), family))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("Unreconciled"));
+        mvc.perform(get(audit + "/history").session(family)).andExpect(jsonPath("$.recent.length()").value(1));
+        String imported = missing.replace("\"description\":\"\"", "\"description\":\"Refund\",\"journal\":\"19\"");
+        for (String body : List.of(imported, imported.replace("\"30\"", "\"30.00\""))) {
+            mvc.perform(withToken(post(audit + "/history").contentType("application/json").content(body), family))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("Reconciled"));
+        }
+        mvc.perform(get(audit + "/history").session(family))
+                .andExpect(jsonPath("$.recent.length()").value(2)).andExpect(jsonPath("$.lastSuccess.matched").value(1));
         verifySubscriptionGrants(admin, family, role.id());
         mvc.perform(get("/api/accounts/12/activity?month=2026-11").session(family))
                 .andExpect(status().isForbidden());

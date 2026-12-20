@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {parseCsv} from "../src/main/resources/static/bank-csv.js";
-import {importStage, exportSelection, importFiles, repeatGroups} from "../src/main/resources/static/reconciliation-export.js";
+import {batchScope, resumeBatch, recordDownload, importStage, exportSelection, importFiles, repeatGroups} from "../src/main/resources/static/reconciliation-export.js";
 
 test("Standard export pairs the selected bank rows with importer v3 roles", () => {
   const base = {problems:[], date:"2025-01-03", description:'Store, "Main"\nBranch', amount:-123456789n};
@@ -70,4 +70,49 @@ test("Repeat verification requires a fresh comparison with no outstanding standa
   assert.equal(importStage(rows.slice(2),results).groups.length,1);
   results.set(2,"No Firefly match found");
   assert.deepEqual(importStage(rows,results).groups,[]);
+});
+
+test("Resume only the same selection, account, date range, tag and exact file pair", () => {
+  const owner = {id:"12",name:"Checking",currency:"USD"};
+  const rows = [3,4].map(line=>({line, date:"2025-01-03",description:"Bill",amount:-500000000n,problems:[]}));
+  const results = new Map(rows.map(row=>[row.line,"No Firefly match found"]));
+  const scope = (account=owner,period="start=2025-01-01&end=2025-01-31",tag="A") =>
+    batchScope(importStage(rows,results),results,account,period,tag);
+  const selected = [rows[1]];
+  const pair = importFiles(selected,owner,false,"A");
+  const csv = recordDownload(null,scope(),selected,pair,"csv");
+  const resume = (saved,key=scope(),data=rows) => resumeBatch(saved,key,data,owner,false,"A");
+  assert.deepEqual([...resume(csv).downloaded],["csv"]);
+  const both = recordDownload(csv,scope(),selected,pair,"json");
+  assert.deepEqual([...resume(both).lines],[4]);
+  assert.equal(resume(both).downloaded.size,2);
+  assert.equal(resume(null),null);
+  assert.equal(resume(both,scope({...owner,id:"99"})),null);
+  assert.equal(resume(both,scope(owner,"end=2025-01-04")),null);
+  assert.equal(resume(both,scope(owner,undefined,"B")),null);
+  assert.equal(resume(both,scope(),[rows[0],{...rows[1],description:"Changed"}]),null);
+  assert.equal(resume({...both,json:"different"}),null);
+  const changed = recordDownload(both,scope(),rows,importFiles(rows,owner,false,"A"),"json");
+  assert.deepEqual([...changed.downloaded],["json"]);
+  results.set(3,"Matched · Firefly #10");
+  assert.equal(resume(both),null,"even a partial import outside the selection requires review");
+  results.set(4,"Matched · Firefly #11");
+  assert.equal(scope(),null,"complete imports need no files");
+});
+
+test("Verified repeats cannot reuse standard requests or changed group confirmations", () => {
+  const owner = {id:"12",name:"Checking",currency:"USD"};
+  const rows = [2,3,4].map(line=>({line, date:"2025-01-03",description:"Bill",amount:-500000000n,
+    problems:[],repeat:line!==2,repeatGroup:3}));
+  const results = new Map(rows.map(row=>[row.line,"No Firefly match found"]));
+  const scope = () => batchScope(importStage(rows,results),results,owner,"period","A");
+  const standard = recordDownload(null,scope(),[rows[0]],importFiles([rows[0]],owner,false,"A"),"csv");
+  results.set(2,"Matched · Firefly #10");
+  assert.equal(resumeBatch(standard,scope(),rows,owner,true,"A"),null);
+  const repeats = rows.slice(1);
+  const pair = importFiles(repeats,owner,true,"A");
+  const receipt = recordDownload(standard,scope(),repeats,pair,"json");
+  assert.deepEqual([...resumeBatch(receipt,scope(),rows,owner,true,"A").downloaded],["json"]);
+  results.set(3,"Matched · Firefly #11");
+  assert.equal(resumeBatch(receipt,scope(),rows,owner,true,"A"),null);
 });

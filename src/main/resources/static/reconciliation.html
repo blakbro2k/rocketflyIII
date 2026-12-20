@@ -44,8 +44,8 @@
       </div>
     </section>
     <p id="last-check"></p>
-    <details id="history" hidden><summary>Recent reconciliations</summary>
-      <p>Latest 10 comparisons for this account. To verify an import, compare the same statement again.</p>
+    <details id="history" hidden><summary>Completed reconciliations</summary>
+      <p>Latest 10 verified periods for this account. To verify an import, compare the same statement again.</p>
       <ol id="history-list"></ol>
     </details>
     </section>
@@ -112,7 +112,7 @@
               <button id="reset-target" type="button">Use CSV balance</button>
             </details>
           </section>
-          <p>Each comparison saves a summary locally for people with access to this account and reconciliation. Statement rows are not saved.</p>
+          <p>Only periods with matching transactions and balances are saved locally. Downloads alone do not complete an audit. Statement rows are not saved.</p>
           <button>Compare with Firefly</button>
         </form>
         <div id="account-warning" hidden role="alert">
@@ -129,6 +129,7 @@
           <label>Audit short name (1–20 letters, digits or hyphens) <input id="audit-name" maxlength="20" pattern="[A-Za-z0-9-]{1,20}" autocomplete="off"></label>
           <p class="muted">Suggested from the selected account. You can customize it before downloading.</p>
           <p id="audit-tag-status" role="status"></p>
+          <p id="batch-status" role="status"></p>
           <h3 id="import-heading" tabindex="-1"></h3>
           <details id="guide-progress"><summary>View reconciliation steps</summary><ol id="guide-steps"></ol></details>
           <p id="guide-later"></p>

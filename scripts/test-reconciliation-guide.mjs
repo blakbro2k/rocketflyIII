@@ -86,3 +86,26 @@ test("Warn before or on the opening date and only suggest a day within the perio
     assert.deepEqual(openingRange("2024-01-01",end,opening),{opening,suggested:null});
   assert.equal(openingRange("2024-02-28","2024-02-29","2024-02-28").suggested,"2024-02-29");
 });
+
+test("An unchanged comparison resumes the missing file or verification without confirming import", t => {
+  const nodes = new Map();
+  const el = id => {
+    if (!nodes.has(id)) nodes.set(id,{focus(){},replaceChildren(){},append(){},setAttribute(){}});
+    return nodes.get(id);
+  };
+  globalThis.document = {getElementById:el,createElement:()=>el(Symbol())};
+  t.after(()=>delete globalThis.document);
+  const opts = {standard:true,held:2,completed:false,selection:{count:1}};
+  for (const ext of ["csv","json"]) {
+    setupGuide({...opts,downloaded:[ext]});
+    assert.equal(el("guide-files").hidden,false);
+    assert.match(el("export-status").textContent,ext === "csv" ? /JSON/ : /CSV/);
+    assert.equal(el("guide-next").hidden,true);
+  }
+  const guide = setupGuide({...opts,downloaded:["csv","json"]});
+  assert.equal(el("guide-verify").hidden,false);
+  assert.equal(el("verified-panel").hidden,true);
+  guide.reset();
+  assert.equal(el("guide-verify").hidden,true);
+  assert.equal(el("standard-review").hidden,false);
+});

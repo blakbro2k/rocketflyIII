@@ -63,3 +63,28 @@ export function importFiles(rows, account, verified = false, tag = "") {
   };
   return {csv:lines.join("\r\n") + "\r\n", json:JSON.stringify(config, null, 2) + "\n"};
 }
+
+// One in-memory receipt per active CSV preview. A different stage invalidates it.
+// Include unselected outstanding lines too, so a partial import always forces review.
+export function batchScope(stage, results, account, params, tag) {
+  const standard = stage.eligible.length > 0;
+  if (!standard && !stage.groups.length) return null;
+  const outstanding = standard ? stage.eligible.map(row => row.line) :
+    stage.groups.map(group => group.rows.map(row => [row.line, results.get(row.line)]));
+  return JSON.stringify([account.id, account.name, account.currency, params.toString(), tag, standard, outstanding]);
+}
+
+export function resumeBatch(receipt, scope, rows, account, verified, tag) {
+  if (!receipt || !scope || receipt.scope !== scope) return null;
+  const selected = rows.filter(row => receipt.lines.has(row.line));
+  if (!selected.length || selected.length !== receipt.lines.size) return null;
+  const files = importFiles(selected, account, verified, tag);
+  return files.csv === receipt.csv && files.json === receipt.json ? receipt : null;
+}
+
+export function recordDownload(previous, scope, rows, files, ext) {
+  const unchanged = previous && previous.scope === scope && previous.csv === files.csv && previous.json === files.json;
+  const downloaded = new Set(unchanged ? previous.downloaded : []);
+  downloaded.add(ext);
+  return {scope, verified:Boolean(rows[0].repeat), lines:new Set(rows.map(row => row.line)), ...files, downloaded};
+}

@@ -58,3 +58,7 @@ CREATE TABLE IF NOT EXISTS rf_reconciliation (
     outcome VARCHAR(24) NOT NULL
 );
 CREATE INDEX IF NOT EXISTS rf_account_runs ON rf_reconciliation(account_id, run_id);
+
+-- Older attempts retain their original rows. Only newly verified periods have keys.
+ALTER TABLE rf_reconciliation ADD COLUMN IF NOT EXISTS completion_key VARCHAR(64);
+CREATE UNIQUE INDEX IF NOT EXISTS rf_completion_key ON rf_reconciliation(account_id, completion_key);
