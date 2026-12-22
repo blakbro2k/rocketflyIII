@@ -5,7 +5,14 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.asg.rocketflyiii.config.FireflyProperties;
 import com.asg.rocketflyiii.firefly.api.FireflyClient;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.match.MockRestRequestMatchers;
+import org.springframework.test.web.client.response.MockRestResponseCreators;
+import org.springframework.web.client.RestClient;
 import com.asg.rocketflyiii.firefly.dto.*;
 import jakarta.servlet.Filter;
 import java.nio.file.*;
@@ -46,6 +53,30 @@ class ProfileAccessTest {
     MockMvc mvc;
     ObjectMapper json = new ObjectMapper();
     static final String PASSWORD = "demo-test-password";
+
+    @Test
+    void reconciliationUsesOnlyReadRequestsToFirefly() {
+        var builder = RestClient.builder();
+        var server = MockRestServiceServer.bindTo(builder).build();
+        var client = new FireflyClient(builder, new FireflyProperties("https://example.invalid", ""));
+        String page = """
+                {"data":[],"meta":{"pagination":{"total":0,"count":0,"per_page":50,"current_page":1,"total_pages":1}}}
+                """;
+        String dated = """
+                {"data":{"attributes":{"type":"asset","currency_code":"USD"}}}
+                """;
+        for (var body : List.of(page, page, dated, page, page)) {
+            server.expect(MockRestRequestMatchers.method(HttpMethod.GET))
+                    .andRespond(MockRestResponseCreators.withSuccess(body, MediaType.APPLICATION_JSON));
+        }
+        var date = java.time.LocalDate.of(2025, 1, 31);
+        client.getAccountsPage("asset", 1);
+        client.getAccountsPage(1);
+        client.getDatedAccount(101, date);
+        client.getAccountTransactions(101, date, date, 1);
+        client.getTagsPage(1);
+        server.verify();
+    }
 
     @BeforeEach
     void prepare() {
@@ -277,6 +308,27 @@ class ProfileAccessTest {
         store.saveRole(role.id(), new AccessStore.RoleInput("Family",
                 Set.of(AccessStore.Grant.RECONCILIATION, new AccessStore.Grant("account", "101"))));
         mvc.perform(get(counterpartiesPath).session(family)).andExpect(status().isOk()).andExpect(content().string("[]"));
+        String tagPath = audit + "/audit-tag";
+        String stamp = "2025-01-31 @ 12-45";
+        String baseTag = "Audit-Demo-" + stamp;
+        when(firefly.getTagsPage(1)).thenReturn(new FireflyPage(
+                List.of(json.readTree("""
+                        {"attributes":{"tag":"audit-demo-2025-01-31 @ 12-45"}}
+                        """)), new FireflyMeta(new FireflyPagination(2, 1, 1, 1, 2))));
+        when(firefly.getTagsPage(2)).thenReturn(new FireflyPage(
+                List.of(json.readTree("""
+                        {"attributes":{"tag":"Audit-Demo-2025-01-31 @ 12-45-02"}}
+                        """)), new FireflyMeta(new FireflyPagination(2, 1, 1, 2, 2))));
+        mvc.perform(get(tagPath).param("name", "Demo").param("stamp", stamp).session(family))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.tag").value(baseTag + "-03"));
+        mvc.perform(get(tagPath).param("name", "Demo").param("stamp", stamp)
+                        .param("retained", baseTag + "-02").session(family))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.tag").value(baseTag + "-02"));
+        mvc.perform(get(tagPath).param("name", "bad name").param("stamp", stamp).session(family))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/accounts/303/reconciliation/audit-tag")
+                        .param("name", "Demo").param("stamp", stamp).session(family))
+                .andExpect(status().isForbidden());
         var asOf = java.time.LocalDate.parse(day);
         when(firefly.getDatedAccount(101, asOf)).thenReturn(json.readTree("""
                 {"type":"asset","currency_code":"USD","current_balance":"25.000000000000","current_balance_date":"2025-01-31T12:00:00Z"}
