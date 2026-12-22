@@ -40,7 +40,7 @@ public class AccessController {
 
     @PostMapping("/api/setup")
     public synchronized void setup(@RequestBody Setup input) throws java.io.IOException {
-        if (input.token() == null
+        if (!store.needsSetup() || input.token() == null
                 || !Files.exists(tokenFile)
                 || Files.getLastModifiedTime(tokenFile)
                         .toInstant()
@@ -57,6 +57,16 @@ public class AccessController {
     @GetMapping("/api/me")
     public AccessStore.Profile current(@RequestAttribute AccessStore.Profile profile) {
         return profile;
+    }
+
+    @GetMapping("/api/me/transfers")
+    public boolean canDetectTransfers(@RequestAttribute WebAccess.Scope scope) {
+        return scope.canDetectTransfers();
+    }
+
+    @GetMapping("/api/me/reconciliation")
+    public boolean canReconcile(@RequestAttribute WebAccess.Scope scope) {
+        return scope.canReconcile();
     }
 
     @GetMapping("/api/admin/profiles")

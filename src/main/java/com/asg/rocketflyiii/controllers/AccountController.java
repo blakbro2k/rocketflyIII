@@ -3,6 +3,7 @@ package com.asg.rocketflyiii.controllers;
 import com.asg.rocketflyiii.access.WebAccess.Scope;
 import com.asg.rocketflyiii.firefly.dto.AccountActivity;
 import com.asg.rocketflyiii.firefly.services.FireflyAccountService;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Set;
@@ -32,6 +33,54 @@ public class AccountController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported account type");
         }
         return scope.visible("account", accounts.getAccounts(type));
+    }
+
+    private void requireAsset(long id) {
+        if (accounts.getAccounts("asset").stream().noneMatch(item -> Long.toString(id).equals(item.path("id").asText("")))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Reconciliation requires an asset account");
+        }
+    }
+
+    public record AuditSelection(long accountId, LocalDate start, LocalDate end, String openingDate) {}
+
+    @GetMapping("/api/accounts/{id}/reconciliation")
+    public AuditSelection selectAudit(
+            @PathVariable long id,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate start,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end) {
+        requireAsset(id);
+        if (end.isBefore(start)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "End date precedes start date");
+        }
+        return new AuditSelection(id, start, end, accounts.openingDate(id, end));
+    }
+
+    @GetMapping("/api/accounts/{id}/reconciliation/ledger")
+    public List<FireflyAccountService.LedgerEntry> reconciliationLedger(
+            @RequestAttribute Scope scope,
+            @PathVariable long id,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate start,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end,
+            @RequestParam(defaultValue = "2") int tolerance) {
+        requireAsset(id);
+        if (end.isBefore(start) || tolerance < 0 || tolerance > 7) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid reconciliation period or tolerance");
+        }
+        return accounts.ledger(id, start.minusDays(tolerance), end.plusDays(tolerance), scope);
+    }
+
+    public record MappingAccount(String id, String name, String type) {}
+
+    @GetMapping("/api/accounts/{id}/reconciliation/counterparties")
+    public List<MappingAccount> counterparties(@RequestAttribute Scope scope, @PathVariable long id) {
+        requireAsset(id);
+        return scope.visible("account", accounts.getAllAccounts()).stream()
+                .filter(item -> !Long.toString(id).equals(item.path("id").asText("")))
+                .map(item -> new MappingAccount(item.path("id").asText(""),
+                        item.path("attributes").path("name").asText(""),
+                        item.path("attributes").path("type").asText("")))
+                .filter(account -> !account.id().isBlank() && !account.name().isBlank())
+                .toList();
     }
 
     @GetMapping("/api/accounts/{id}/activity")

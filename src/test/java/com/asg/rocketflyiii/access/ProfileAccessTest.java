@@ -5,7 +5,14 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.asg.rocketflyiii.config.FireflyProperties;
 import com.asg.rocketflyiii.firefly.api.FireflyClient;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.match.MockRestRequestMatchers;
+import org.springframework.test.web.client.response.MockRestResponseCreators;
+import org.springframework.web.client.RestClient;
 import com.asg.rocketflyiii.firefly.dto.*;
 import jakarta.servlet.Filter;
 import java.nio.file.*;
@@ -40,10 +47,36 @@ class ProfileAccessTest {
     Filter security;
 
     @Autowired AccessStore store;
+    @Autowired Passwords passwords;
+    @MockitoBean ProfileMail mail;
     @MockitoBean FireflyClient firefly;
     MockMvc mvc;
     ObjectMapper json = new ObjectMapper();
     static final String PASSWORD = "demo-test-password";
+
+    @Test
+    void reconciliationUsesOnlyReadRequestsToFirefly() {
+        var builder = RestClient.builder();
+        var server = MockRestServiceServer.bindTo(builder).build();
+        var client = new FireflyClient(builder, new FireflyProperties("https://example.invalid", ""));
+        String page = """
+                {"data":[],"meta":{"pagination":{"total":0,"count":0,"per_page":50,"current_page":1,"total_pages":1}}}
+                """;
+        String dated = """
+                {"data":{"attributes":{"type":"asset","currency_code":"USD"}}}
+                """;
+        for (var body : List.of(page, page, dated, page, page)) {
+            server.expect(MockRestRequestMatchers.method(HttpMethod.GET))
+                    .andRespond(MockRestResponseCreators.withSuccess(body, MediaType.APPLICATION_JSON));
+        }
+        var date = java.time.LocalDate.of(2025, 1, 31);
+        client.getAccountsPage("asset", 1);
+        client.getAccountsPage(1);
+        client.getDatedAccount(101, date);
+        client.getAccountTransactions(101, date, date, 1);
+        client.getTagsPage(1);
+        server.verify();
+    }
 
     @BeforeEach
     void prepare() {
@@ -90,6 +123,19 @@ class ProfileAccessTest {
                                                                 password))),
                                 new MockHttpSession()))
                 .andExpect(status().is(status));
+    }
+
+    @Test
+    void recoveryRequiresWorkingMail() throws Exception {
+        mvc.perform(get("/login").servletPath("/login"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Please contact your administrator.")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("recover.html"))));
+        mvc.perform(get("/api/recovery/available")).andExpect(content().string("false"));
+        passwordPost(new MockHttpSession(), "/api/recovery/request", Map.of("username", "demo"), 503);
+        when(mail.enabled()).thenReturn(true);
+        mvc.perform(get("/login").servletPath("/login"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("recover.html")));
+        mvc.perform(get("/api/recovery/available")).andExpect(content().string("true"));
     }
 
     @Test
@@ -209,6 +255,140 @@ class ProfileAccessTest {
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/subscriptions/7/summary").param("month", "2026-11").session(family))
                 .andExpect(status().isForbidden());
+        when(firefly.getAccountsPage("asset", 1)).thenReturn(new FireflyPage(
+                List.of(json.readTree("{\"id\":\"101\",\"attributes\":{\"type\":\"asset\"}}")),
+                new FireflyMeta(new FireflyPagination(1, 1, 50, 1, 1))));
+        String audit = "/api/accounts/101/reconciliation";
+        String day = "2025-01-31";
+        when(firefly.getDatedAccount(101, java.time.LocalDate.parse(day)))
+                .thenReturn(json.readTree("{\"type\":\"asset\"}"));
+        mvc.perform(get(audit).param("start", day).param("end", day).session(admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.end").value(day));
+        mvc.perform(get(audit).param("start", "2025-02-01").param("end", day).session(admin))
+                .andExpect(status().isBadRequest());
+        for (var grants : List.of(Set.of(new AccessStore.Grant("account", "101")),
+                Set.of(AccessStore.Grant.RECONCILIATION))) {
+            store.saveRole(role.id(), new AccessStore.RoleInput("Family", grants));
+            mvc.perform(get(audit + "/history").session(family)).andExpect(status().isForbidden());
+            mvc.perform(withToken(post(audit + "/history").contentType("application/json").content("{}"), family))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get(audit + "/ledger").param("start", day).param("end", day).session(family))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get(audit).param("start", day).param("end", day).session(family))
+                    .andExpect(status().isForbidden());
+        }
+        store.saveRole(role.id(), new AccessStore.RoleInput("Family",
+                Set.of(AccessStore.Grant.RECONCILIATION, new AccessStore.Grant("account", "101"))));
+        mvc.perform(get(audit).param("start", day).param("end", day).session(family))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/accounts/102/reconciliation").param("start", day).param("end", day).session(family))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/accounts/102/reconciliation").param("start", day).param("end", day).session(admin))
+                .andExpect(status().isBadRequest());
+        when(firefly.getAccountsPage(1)).thenReturn(new FireflyPage(List.of(
+                json.readTree("""
+                        {"id":"101","attributes":{"name":"Checking","type":"asset"}}
+                        """),
+                json.readTree("""
+                        {"id":"202","attributes":{"name":"Grocer","type":"expense"}}
+                        """),
+                json.readTree("""
+                        {"id":"303","attributes":{"name":"Private","type":"revenue"}}
+                        """)), new FireflyMeta(new FireflyPagination(3, 3, 50, 1, 1))));
+        String counterpartiesPath = audit + "/counterparties";
+        mvc.perform(get(counterpartiesPath).session(family)).andExpect(status().isOk()).andExpect(content().string("[]"));
+        store.saveRole(role.id(), new AccessStore.RoleInput("Family",
+                Set.of(AccessStore.Grant.RECONCILIATION, new AccessStore.Grant("account", "101"),
+                        new AccessStore.Grant("account", "202"))));
+        mvc.perform(get(counterpartiesPath).session(family)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value("202")).andExpect(jsonPath("$[0].name").value("Grocer"));
+        mvc.perform(get("/api/accounts/303/reconciliation/counterparties").session(family))
+                .andExpect(status().isForbidden());
+        store.saveRole(role.id(), new AccessStore.RoleInput("Family",
+                Set.of(AccessStore.Grant.RECONCILIATION, new AccessStore.Grant("account", "101"))));
+        mvc.perform(get(counterpartiesPath).session(family)).andExpect(status().isOk()).andExpect(content().string("[]"));
+        String tagPath = audit + "/audit-tag";
+        String stamp = "2025-01-31 @ 12-45";
+        String baseTag = "Audit-Demo-" + stamp;
+        when(firefly.getTagsPage(1)).thenReturn(new FireflyPage(
+                List.of(json.readTree("""
+                        {"attributes":{"tag":"audit-demo-2025-01-31 @ 12-45"}}
+                        """)), new FireflyMeta(new FireflyPagination(2, 1, 1, 1, 2))));
+        when(firefly.getTagsPage(2)).thenReturn(new FireflyPage(
+                List.of(json.readTree("""
+                        {"attributes":{"tag":"Audit-Demo-2025-01-31 @ 12-45-02"}}
+                        """)), new FireflyMeta(new FireflyPagination(2, 1, 1, 2, 2))));
+        mvc.perform(get(tagPath).param("name", "Demo").param("stamp", stamp).session(family))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.tag").value(baseTag + "-03"));
+        mvc.perform(get(tagPath).param("name", "Demo").param("stamp", stamp)
+                        .param("retained", baseTag + "-02").session(family))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.tag").value(baseTag + "-02"));
+        mvc.perform(get(tagPath).param("name", "bad name").param("stamp", stamp).session(family))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/accounts/303/reconciliation/audit-tag")
+                        .param("name", "Demo").param("stamp", stamp).session(family))
+                .andExpect(status().isForbidden());
+        var asOf = java.time.LocalDate.parse(day);
+        when(firefly.getDatedAccount(101, asOf)).thenReturn(json.readTree("""
+                {"type":"asset","currency_code":"USD","current_balance":"25.000000000000","current_balance_date":"2025-01-31T12:00:00Z"}
+                """));
+        when(firefly.getDatedAccount(101, asOf.minusDays(1))).thenReturn(json.readTree("""
+                {"type":"asset","currency_code":"USD","current_balance":"25.000000000000","current_balance_date":"2025-01-30T12:00:00Z"}
+                """));
+        when(firefly.getAccountTransactions(101, asOf, asOf, 1)).thenReturn(
+                new FireflyPage(List.of(), new FireflyMeta(new FireflyPagination(0, 0, 50, 1, 1))));
+        String payload = """
+                {"start":"2025-01-31","end":"2025-01-31","currency":"USD","tolerance":0,"closing":"25","balanceDate":"2025-01-31","rows":[]}
+                """;
+        String missing = payload.replace("\"25\"", "\"30\"").replace("[]", """
+                [{"date":"2025-01-31","description":"","amount":"5","possible":false}]
+                """);
+        for (String failed : List.of(payload.replace("\"25\"", "\"22\""), missing,
+                missing.replace("false", "true"))) {
+            mvc.perform(withToken(post(audit + "/history").contentType("application/json").content(failed), family))
+                    .andExpect(status().isOk());
+        }
+        mvc.perform(get(audit + "/history").session(family)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.recent").isEmpty()).andExpect(jsonPath("$.lastSuccess").isEmpty());
+        mvc.perform(withToken(post(audit + "/history").contentType("application/json").content(payload), family))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("Reconciled"));
+        mvc.perform(withToken(post(audit + "/history").contentType("application/json").content(payload), family))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("Reconciled"));
+        mvc.perform(withToken(post(audit + "/history").contentType("application/json")
+                        .content(payload.replace("\"25\"", "null")), family))
+                .andExpect(status().isBadRequest());
+        mvc.perform(withToken(post(audit + "/history").contentType("application/json")
+                        .content(payload.replace("\"balanceDate\":\"2025-01-31\"", "\"balanceDate\":null")), family))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/me/reconciliation/matches").session(family))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].accountId").value("101"))
+                .andExpect(jsonPath("$[0].through").value(day));
+        mvc.perform(get(audit + "/history").session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.recent[0].outcome").value("Reconciled"))
+                .andExpect(jsonPath("$.lastSuccess.outcome").value("Reconciled"));
+        mvc.perform(get(audit + "/history").session(family)).andExpect(jsonPath("$.recent.length()").value(1));
+        // A real post-import check must see the journal and both dated balances.
+        when(firefly.getAccountTransactions(101, asOf, asOf, 1)).thenReturn(new FireflyPage(
+                List.of(json.readTree("""
+                        {"id":"17","attributes":{"transactions":[{"transaction_journal_id":"19",
+                        "date":"2025-01-31","amount":"5","currency_code":"USD","destination_id":"101",
+                        "source_id":"201","description":"Refund"}]}}
+                        """)), new FireflyMeta(new FireflyPagination(1, 1, 50, 1, 1))));
+        when(firefly.getDatedAccount(101, asOf)).thenReturn(json.readTree("""
+                {"type":"asset","currency_code":"USD","current_balance":"30","current_balance_date":"2025-01-31"}
+                """));
+        mvc.perform(withToken(post(audit + "/history").contentType("application/json").content(payload), family))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("Unreconciled"));
+        mvc.perform(get(audit + "/history").session(family)).andExpect(jsonPath("$.recent.length()").value(1));
+        String imported = missing.replace("\"description\":\"\"", "\"description\":\"Refund\",\"journal\":\"19\"");
+        for (String body : List.of(imported, imported.replace("\"30\"", "\"30.00\""))) {
+            mvc.perform(withToken(post(audit + "/history").contentType("application/json").content(body), family))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("Reconciled"));
+        }
+        mvc.perform(get(audit + "/history").session(family))
+                .andExpect(jsonPath("$.recent.length()").value(2)).andExpect(jsonPath("$.lastSuccess.matched").value(1));
         verifySubscriptionGrants(admin, family, role.id());
         mvc.perform(get("/api/accounts/12/activity?month=2026-11").session(family))
                 .andExpect(status().isForbidden());
@@ -232,6 +412,11 @@ class ProfileAccessTest {
         mvc.perform(get(transferPath).servletPath(transferPath)
                         .param("start", "2026-11-01").param("end", "2026-11-30"))
                 .andExpect(status().isUnauthorized());
+        mvc.perform(get(transferPath).session(family)
+                        .param("start", "2026-11-01").param("end", "2026-11-30"))
+                .andExpect(status().isForbidden());
+        store.saveRole(role.id(), new AccessStore.RoleInput("Family",
+                Set.of(AccessStore.Grant.TRANSFERS, new AccessStore.Grant("budget", "12"))));
         for (var session : List.of(admin, family)) {
             mvc.perform(get(transferPath).session(session)
                             .param("start", "2026-11-01").param("end", "2026-11-30"))
@@ -294,10 +479,49 @@ class ProfileAccessTest {
             mvc.perform(get("/api/me").servletPath("/api/me")).andExpect(status().isUnauthorized());
         }
         Files.writeString(directory.resolve("setup-token"), "recovery-token");
-        claim("recovery-token", "replacement-password", 200);
-        mvc.perform(get("/api/admin/profiles").session(admin)).andExpect(status().isUnauthorized());
+        claim("recovery-token", "replacement-password", 403);
+        assertTrue(store.profile("owner").rootAdmin());
+        var user = login("family", PASSWORD);
+        String endpoint = "/api/admin/profiles/family/";
+        var current = Map.of("current", PASSWORD);
+        passwordPost(user, endpoint + "temporary", current, 403);
+        passwordPost(admin, "/api/admin/profiles/owner/temporary", current, 403);
+        passwordPost(admin, endpoint + "temporary", Map.of("current", "incorrect"), 403);
+        var generated = passwordPost(admin, endpoint + "temporary", current, 200);
+        String temporary = json.readTree(generated).path("password").asString();
+        mvc.perform(get("/api/me").session(user)).andExpect(status().isUnauthorized());
+        var restricted = new MockHttpSession();
+        mvc.perform(withToken(post("/login").param("username", "family").param("password", temporary), restricted))
+                .andExpect(redirectedUrl("/password.html"));
+        mvc.perform(get("/api/accounts").session(restricted)).andExpect(status().isForbidden());
+        passwordPost(restricted, "/api/me/password",
+                Map.of("current", temporary, "password", "new-family-password"), 200);
+        var changed = login("family", "new-family-password");
+        passwordPost(admin, endpoint + "password", Map.of("current", PASSWORD, "password", PASSWORD), 200);
+        mvc.perform(get("/api/me").session(changed)).andExpect(status().isUnauthorized());
+        passwordPost(admin, endpoint + "email", Map.of("current", PASSWORD, "email", "test@example.org"), 200);
+        passwords.issue("owner");
+        verify(mail, never()).sendReset(anyString(), anyString());
+        passwords.issue("family");
+        var capture = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(mail).sendReset(eq("test@example.org"), capture.capture());
+        var reset = Map.of("token", capture.getValue(), "password", "after-recovery");
+        passwordPost(new MockHttpSession(), "/api/recovery/finish", reset, 200);
+        passwordPost(new MockHttpSession(), "/api/recovery/finish", reset, 400);
+        login("family", "after-recovery");
+        var otherSession = login("owner", PASSWORD);
+        passwordPost(admin, "/api/me/password", Map.of("current", PASSWORD, "password", "replacement-password"), 200);
+        assertTrue(admin.isInvalid());
+        mvc.perform(get("/api/admin/profiles").session(otherSession)).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/admin/profiles").session(login("owner", "replacement-password")))
                 .andExpect(jsonPath("$.length()").value(3));
+    }
+
+    private String passwordPost(MockHttpSession session, String path, Map<String, String> input, int expected)
+            throws Exception {
+        return mvc.perform(withToken(post(path).contentType("application/json")
+                        .content(json.writeValueAsString(input)), session))
+                .andExpect(status().is(expected)).andReturn().getResponse().getContentAsString();
     }
 
     private void verifySubscriptionGrants(MockHttpSession admin, MockHttpSession family, long roleId)

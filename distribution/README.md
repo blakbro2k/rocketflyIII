@@ -44,7 +44,7 @@ python3 launch.py
 
 Use `docker stop rocketflyiii-rocketflyiii-1` and `docker start rocketflyiii-rocketflyiii-1` to stop and restart without pulling an image. Check `docker logs --tail 100 rocketflyiii-rocketflyiii-1` locally for startup errors. If Docker is unavailable, start the engine and check `docker info` and `docker compose version`.
 
-Run the same launcher from the same folder to pull the selected image (stable by default) and restart. The Compose volume persists profiles and grants. Keep the folder private: `connection.json` contains your Firefly token in plaintext. Edit this file with the app stopped to update connection settings. To retry interrupted first-time setup, replace an expired token, or recover an admin, run the launcher with `--setup`.
+Run the same launcher from the same folder to pull the selected image (stable by default) and restart. The Compose volume persists profiles and grants. Keep the folder private: `connection.json` contains your Firefly token in plaintext. Edit this file with the app stopped to update connection settings. To retry interrupted first-time setup or replace an expired first-time token, run the launcher with `--setup`.
 
 To move an existing installation to port 18080, run `python3 launch.py --port 18080` (Windows: `py -3 launch.py --port 18080`). This reapplies the Compose port mapping and prints the new login URL. If your first launch failed because its port was occupied, use `--port 18080 --setup` to finish admin setup. Update any SSH tunnel or reverse proxy to use the new port.
 
@@ -57,6 +57,42 @@ Use the same Docker context, Compose project and installation folder. The defaul
 3. From the target release's local ZIP, copy launch.py and compose.yaml into the original folder. Preserve connection.json and any custom Compose settings, especially the volume and project name.
 4. Run `python3 launch.py --upgrade v0.2.0` (Windows `py -3 launch.py --upgrade v0.2.0`), substituting a published tag. The launcher pulls the image, saves the tag, replaces the app and waits for the local setup page to respond. A saved tag overrides ROCKETFLY_TAG in the shell. Use `--upgrade stable` to follow stable again.
 5. Check the printed image tag and ID against the intended release. Sign in at the printed URL with an existing profile. Verify preferences, Firefly connectivity and account and budget grants with a restricted role. Stop if first-time setup appears.
+
+### Local passwords
+
+Open **Settings → Change password** and enter the current and new passwords. Passwords require at least 12 characters and at most 72 UTF-8 bytes. Changing a password invalidates existing sessions. Rocketfly III stores BCrypt hashes in the local profiles database. Firefly III credentials are independent.
+
+In **Settings → Profiles**, expand **Manage password and recovery** for another active user. Re-enter your own administrator password to set a replacement directly, generate a temporary password or register a recovery email. A temporary password expires in 30 minutes and requires a password change before accessing data. Share it privately. Verify the address with the user before registering it. Clearing the address removes email recovery.
+
+### Optional email recovery
+
+Set the following in a private Compose environment file beside the distribution compose.yaml and rerun the launcher. Use the public HTTPS origin of the installation and a mail server supporting STARTTLS. Keep credentials out of source control.
+
+```dotenv
+RF_PUBLIC_URL=https://rocketfly.example.org
+RF_MAIL_HOST=smtp.example.org
+RF_MAIL_PORT=587
+RF_MAIL_USER=mailer@example.org
+RF_MAIL_PASSWORD=replace-with-mail-credential
+RF_MAIL_FROM=mailer@example.org
+```
+
+Rocketfly III checks the SMTP connection at startup and every five minutes, including TLS and authentication when configured. Until a check succeeds, sign-in directs users to their administrator. A failed send also disables requests until the next successful check. A connection check cannot verify inbox delivery. Previously issued links still work until they expire or are used.
+
+Use **Forgot password?** with your local username. The latest emailed link is single-use and expires after 15 minutes. Without mail, ask a System Admin for a temporary password. The server limits recovery requests. Check the container logs for delivery failures.
+
+### Recover a protected administrator
+
+The first administrator must recover access from the Docker host. Older databases lack creation order, so existing administrators are protected on upgrade. The setup page works only before the first profile exists.
+
+For the default installation, back up the profiles volume and use the following commands on the host. Replace OWNER with the administrator username and IMAGE_ID with the image ID printed by the first command. The offline command uses the stopped container's volume and prompts for the new password twice with input hidden.
+
+```sh
+docker inspect --format "{{.Image}}" rocketflyiii-rocketflyiii-1
+docker stop rocketflyiii-rocketflyiii-1
+docker run --rm -it --network none --volumes-from rocketflyiii-rocketflyiii-1 IMAGE_ID reset-admin OWNER
+docker start rocketflyiii-rocketflyiii-1
+```
 
 ### Recovery
 

@@ -32,6 +32,8 @@ public class WebAccess implements WebMvcConfigurer, HandlerInterceptor {
                         a ->
                                 a.requestMatchers(
                                                 "/setup.html",
+                                                "/recover.html", "/password.js",
+                                                "/api/recovery/available", "/api/recovery/request", "/api/recovery/finish",
                                                 "/setup.js",
                                                 "/accounts.css",
                                                 "/rocket-mark.svg",
@@ -55,7 +57,10 @@ public class WebAccess implements WebMvcConfigurer, HandlerInterceptor {
                                                                         ? "/setup.html"
                                                                         : "/login"));
                                         }))
-                .formLogin(f -> f.loginPage("/login").defaultSuccessUrl("/", true).permitAll())
+                .formLogin(f -> f.loginPage("/login").successHandler((req, res, auth) -> {
+                    var profile = store.profile(auth.getName());
+                    res.sendRedirect(req.getContextPath() + (profile.changeRequired() ? "/password.html" : "/"));
+                }).permitAll())
                 .logout(l -> l.logoutSuccessUrl("/login"))
                 .build();
     }
@@ -63,6 +68,14 @@ public class WebAccess implements WebMvcConfigurer, HandlerInterceptor {
     public record Scope(boolean admin, Set<AccessStore.Grant> grants) {
         public boolean allows(String kind, String id) {
             return admin || grants.contains(new AccessStore.Grant(kind, id));
+        }
+
+        public boolean canDetectTransfers() {
+            return admin || grants.contains(AccessStore.Grant.TRANSFERS);
+        }
+
+        public boolean canReconcile() {
+            return admin || grants.contains(AccessStore.Grant.RECONCILIATION);
         }
 
         public String visibleName(JsonNode split, String field, String kind) {
@@ -83,7 +96,7 @@ public class WebAccess implements WebMvcConfigurer, HandlerInterceptor {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(this)
                 .addPathPatterns("/api/**", "/roles.html", "/profiles.html", "/system.html")
-                .excludePathPatterns("/api/setup", "/api/csrf");
+                .excludePathPatterns("/api/setup", "/api/csrf", "/api/recovery/available", "/api/recovery/request", "/api/recovery/finish");
     }
 
     @Override
@@ -109,15 +122,27 @@ public class WebAccess implements WebMvcConfigurer, HandlerInterceptor {
         req.setAttribute("profile", profile);
         String pattern =
                 String.valueOf(req.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
+        if (pattern.equals("/api/me/password")) return true;
+        if (profile.changeRequired()) {
+            res.sendError(403);
+            return false;
+        }
         if (profile.admin()
-                || Set.of("/api/me", "/api/me/currency-display", "/api/accounts", "/api/budgets",
-                                "/api/utilities/transfers", "/api/subscriptions",
+                || (pattern.equals("/api/me/reconciliation/matches") && scope.canReconcile())
+                || (pattern.equals("/api/utilities/transfers") && scope.canDetectTransfers())
+                || Set.of("/api/me", "/api/me/reconciliation", "/api/me/currency-display", "/api/accounts", "/api/budgets",
+                                "/api/me/transfers", "/api/subscriptions",
                                 "/api/subscriptions/{id}", "/api/subscriptions/{id}/summary")
                         .contains(pattern))
             return true;
         var vars = (Map<?, ?>) req.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
         if (vars != null
                 && (pattern.equals("/api/accounts/{id}/activity")
+                        || (scope.canReconcile() && (pattern.equals("/api/accounts/{id}/reconciliation")
+                                || pattern.equals("/api/accounts/{id}/reconciliation/counterparties")
+                                || pattern.equals("/api/accounts/{id}/reconciliation/history")
+                                || pattern.equals("/api/accounts/{id}/reconciliation/audit-tag")
+                                || pattern.equals("/api/accounts/{id}/reconciliation/ledger")))
                         || pattern.equals("/api/budgets/{id}/activity"))) {
             String kind = pattern.startsWith("/api/accounts/") ? "account" : "budget";
             if (scope.allows(kind, String.valueOf(vars.get("id")))) return true;

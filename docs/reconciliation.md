@@ -1,0 +1,55 @@
+# Reconcile an asset account
+
+Rocketfly III compares one bank CSV with Firefly III and prepares files for manual import. Firefly III remains the system of record. Only the separate Data Importer writes transactions. You need the reconciliation permission and access to the selected asset account.
+
+## 1. Choose the dates and check the CSV
+
+1. Open **Utilities → Account Reconciliation**. Select the account and inclusive start and end dates. If Firefly’s initial balance represents the close of a day, start the following day. Otherwise review the initial entry before keeping the dates.
+2. Upload a CSV of posted transactions, excluding pending items. Set the delimiter and date format. Map a date, description and either a signed amount or separate debit and credit columns. A mapped posting date takes precedence when present. Reverse the sign only if the bank uses positive amounts for spending.
+3. Check source lines, account, currency, total inflows and outflows. Correct errors before comparing. Out-of-range rows are excluded. Keep genuine repeated purchases in the statement. If a row is a duplicate introduced by the export, correct the CSV and preview again.
+4. Check the effective dates. The comparison begins with the first valid in-range transaction. A consistent running balance can provide the closing balance. Otherwise enter the posted balance and its date, for example **-2066.25** or **0.00**. Include all posted activity through that date. The opening balance is the closing balance minus net activity, compared with Firefly’s balance the day before the effective start.
+
+**Coverage limit** — Dates outside the effective period remain unchecked. If the file has no in-range activity, the current screen cannot complete that comparison. Check quiet periods directly in Firefly III. A matching balance alone cannot establish complete statement coverage.
+
+## 2. Review the comparison
+
+Choose **Compare with Firefly**. The default posting tolerance is two days. Check possible matches, transactions found only in Firefly, and any opening discrepancy before importing. An entry near a date boundary can require review. Resolve uncertain entries in the source data or Firefly and compare again. Avoid importing an extra copy simply because the description differs.
+
+Review the missing lines and deselect any you want to hold back. The projected closing balance reflects the proposed changes. A zero projected discrepancy still needs verification after import.
+
+For each selected line, review the opposing account. Suggestions use accessible accounts and transaction history, including up to 90 earlier days. Search by name or ID, or explicitly choose a new name. Check refunds and both sides of possible transfers. The bank description stays intact. The configuration maps existing names to account IDs. New names are left for importer review. Resolve conflicting IDs for one name or split those rows into separate batches.
+
+## 3. Import one pair at a time
+
+Use a short audit name of 1–20 letters, digits or hyphens. Review the timestamped tag before downloading. A collision can add a suffix such as **-02**. Rocketfly checks existing tags without reserving them. Keep the audit tab open and use another tab for the importer.
+
+| Pass | Files to use together | Duplicate checks |
+| --- | --- | --- |
+| Standard | The CSV and JSON ending in **-standard** before their extensions | Enabled. Repeated rows are held back. |
+| Verified repeats | The CSV and JSON ending in **-verified-repeats** | Disabled. Only explicitly confirmed missing occurrences belong here. |
+
+1. Download the available pair. Keep each batch in a separate folder. If only repeated rows are missing, skip directly to their review.
+2. In **Firefly III Data Importer**, select the matching CSV and JSON. The compatibility target is **v2.3.8**, configuration version 3. Check the preview for account, direction, amount, opposing account, tag, date and duplicate settings. Stop if any differ. Review rules that might redirect transactions.
+3. Import once. Check the import report and filter Firefly by the audit tag. Compare the posted entries with the selected source lines.
+4. Return to Rocketfly and **Compare again**. After a partial import, discard the earlier pair and review only the outstanding rows. Unchanged download progress survives another comparison in the same preview. Closing or reloading the page requires starting again with the original CSV.
+5. For a repeated group, verify every occurrence on the bank statement before checking the confirmation. Leave uncertain groups unchecked. With two real identical purchases and zero, one or two existing matches, the missing count should be two, one or zero. Import only the remaining confirmed occurrences. **Never use the repeat JSON with the standard CSV or replay a repeat batch.**
+6. Compare again after each import. If every transaction already matched, no files are needed. Check the actual opening and closing balances, remaining differences and verified dates. Only successful checks appear in completed history. Repeating an identical success does not add another completion. The Accounts page shows the last matched period. Later activity still needs a new check.
+
+## Release checks with synthetic data
+
+Run the JavaScript tests from the repository root with Node 22 or later using `node --test scripts/test-*.mjs` in Bash. Run `./mvnw test` with Java 21 for the Java tests. The synthetic round-trip test simulates ledger changes. It does not run the external importer.
+
+For live acceptance, use a disposable Firefly account with an opening balance of 100.00 on 2024-12-31. Create a CSV from the following data.
+
+```csv
+Date,Description,Amount,Balance
+2025-01-02,Pay,100.00,200.00
+2025-01-03,Shop,-20.00,180.00
+2025-01-04,Cafe,-5.00,175.00
+2025-01-04,Cafe,-5.00,170.00
+```
+
+- Select January 2025. Expect two standard rows and two held repeats. Import only Pay first by deselecting Shop. Verify the next standard export contains Shop alone.
+- Leave the Cafe confirmation unchecked and check that no repeat file is offered. Confirm only after verifying both purchases. Check the duplicate settings and tagged rows in the importer. Verify the closing balance is 170.00 and compare twice to check history.
+- In a separate run, simulate an accidental duplicate. Reject the group, correct the statement and its closing balance, and compare again. Never approve an accidental duplicate to clear the warning.
+- Check a profile without grants, revoke an opposing account before download and verify the old files cannot be regenerated using that ID. Keep credentials and real statements out of test fixtures and screenshots.

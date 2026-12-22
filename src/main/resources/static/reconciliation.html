@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Account Reconciliation · Rocketfly III</title>
+  <link rel="stylesheet" href="accounts.css">
+  <link rel="stylesheet" href="reconciliation.css">
+  <script type="module" src="reconciliation.js"></script>
+</head>
+<body>
+  <header><button id="open-settings" aria-label="Open settings" aria-haspopup="dialog">⚙</button><span class="brand"><img src="rocket-mark.svg" alt="">Rocketfly III</span></header>
+  <dialog id="settings" aria-labelledby="settings-title">
+    <div class="heading"><h2 id="settings-title">Settings</h2><button type="button" aria-label="Close settings">Close</button></div>
+    <label class="month-picker">Reporting month <input type="month" id="budget-month" required></label>
+  </dialog>
+  <main class="audit-page">
+    <a class="overview-button" href="/">← Overview</a>
+    <h1>Account Reconciliation</h1>
+    <section class="audit-group">
+      <h2>Account and audit period</h2>
+      <p>Choose the dates to check. Both dates are included.</p>
+    <form id="audit">
+      <label>Firefly account <select id="account" required></select></label>
+      <label>Start date <input type="date" id="start" required></label>
+      <label>End date <input type="date" id="end" required></label>
+      <button id="continue" disabled>Continue to bank CSV</button>
+    </form>
+    <p role="status" id="status"></p>
+    <section id="opening-range" hidden aria-labelledby="range-title" aria-describedby="range-note" tabindex="-1">
+      <strong id="range-title">Your audit starts on or before the opening balance date</strong>
+      <p id="range-note"></p>
+      <button id="use-next-day" type="button"></button>
+      <button id="keep-range" type="button">Keep my dates and continue</button>
+    </section>
+    <section id="opening-check" hidden>
+      <strong>No opening balance found in Firefly III</strong>
+      <p>Did this account start at zero, and does your history include every transaction since it opened?</p>
+      <button id="zero-start" type="button">Yes, continue</button>
+      <button id="existing-start" type="button">No, help me set it up</button>
+      <div id="opening-help" hidden>
+        <p>Check the bank balance just before your earliest recorded activity. Review earlier transactions in Firefly III so you don’t count them twice. Set the confirmed opening balance and date in the account settings, then return here.</p>
+        <button id="retry-opening" type="button">Check again</button>
+      </div>
+    </section>
+    <p id="last-check"></p>
+    <details id="history" hidden><summary>Completed reconciliations</summary>
+      <p>Latest 10 verified periods for this account. To verify an import, compare the same statement again.</p>
+      <ol id="history-list"></ol>
+    </details>
+    </section>
+    <section id="upload" hidden aria-labelledby="upload-heading">
+      <div class="audit-group">
+      <h2 id="upload-heading" tabindex="-1">Bank CSV</h2>
+      <label>Select the statement export <input type="file" id="csv" accept=".csv,text/csv"></label>
+      </div>
+      <form id="mapping" hidden>
+        <section class="audit-group">
+        <h3>CSV file settings</h3>
+        <label>Delimiter <select id="delimiter"><option value=",">Comma (,)</option><option value=";">Semicolon (;)</option><option value="tab">Tab (invisible)</option></select></label>
+        <label>Source date format <select id="format" required><option value="">Choose format</option><option value="YMD">YYYY-MM-DD</option><option value="MDY">M/D/YYYY</option><option value="DMY">D/M/YYYY</option><option value="custom">Custom numeric format</option></select></label>
+        <label id="custom-format-row" hidden>Numeric pattern (e.g. DD.MM.YYYY)<input id="custom-format" maxlength="12"></label>
+        </section>
+        <section class="audit-group">
+        <h3>Map statement columns</h3>
+        <p id="mapping-error" role="alert" tabindex="-1"></p>
+        <div id="requirements" hidden>
+          <strong>Required columns</strong>
+          <ul aria-live="polite" aria-atomic="true">
+            <li id="required-date"><strong>Reconciliation date</strong><span></span></li>
+            <li id="required-description"><strong>Description</strong><span></span></li>
+            <li id="required-amount"><strong>Amount or both Debit and Credit</strong><span></span></li>
+          </ul>
+        </div>
+        <div id="date-advice" hidden role="status">
+          <span></span> <button type="button" id="apply-date"></button>
+        </div>
+        <div id="columns"></div>
+        <label class="check-row"><input type="checkbox" id="reverse"> Signed amounts use positive values for money out</label>
+        <button>Preview transactions</button>
+        </section>
+      </form>
+      <p role="status" id="csv-status" tabindex="-1"></p>
+      <section id="preview" class="audit-group" hidden aria-labelledby="preview-heading">
+        <h2 id="preview-heading" tabindex="-1">Transaction preview</h2>
+        <p id="audit-context"></p>
+        <p id="totals"></p>
+        <dl id="error-key"></dl>
+        <details id="repeat-lines" hidden><summary>View repeated rows</summary><ul></ul></details>
+        <form id="compare">
+          <label>Posting tolerance (0–7 days) <input aria-describedby="tolerance-help" id="tolerance" type="number" min="0" max="7" step="1" value="2" required></label>
+          <small id="tolerance-help">Look for Firefly entries this many days before or after the bank date. Use 0 for the same day.</small>
+          <section id="target-balance">
+            <strong>Target ending balance</strong>
+            <button type="button" id="balance-help" aria-haspopup="dialog" aria-controls="balance-info" aria-label="Why am I being asked this?">?</button>
+            <dialog id="balance-info" aria-labelledby="balance-title">
+              <h3 id="balance-title">Why am I being asked this?</h3>
+              <p>Deposits minus withdrawals tell us the net activity. The same activity can leave different balances depending on where you started.</p>
+              <p>Your bank’s posted closing balance gives us an independent check. Subtracting net activity from it gives the implied opening balance, so we can check both ends against Firefly III.</p>
+              <p>Use the posted balance at the end of the selected day. Exclude pending transactions and confirm your CSV includes all posted activity for the period.</p>
+              <button type="button" id="close-balance-info" autofocus>Close</button>
+            </dialog>
+            <p id="balance-reason"></p>
+            <p id="target-summary"></p>
+            <details id="target-edit">
+              <summary>Change target balance</summary>
+              <label>Balance date <input id="balance-date" type="date" required></label>
+              <label><span id="closing-label">Posted bank balance</span>
+                <input id="closing" type="text" aria-describedby="closing-help">
+              </label>
+              <small id="closing-help">Enter 2066.25, -2066.25 or 0.00. Optional thousands commas (2,066.25) are accepted. Use a decimal point and up to 8 decimal places. Use the bank’s posted balance for this date, excluding pending transactions. Include all transactions through that date in your CSV.</small>
+              <button id="reset-target" type="button">Use CSV balance</button>
+            </details>
+          </section>
+          <p>Only periods with matching transactions and balances are saved locally. Downloads alone do not complete an audit. Statement rows are not saved.</p>
+          <button>Compare with Firefly</button>
+        </form>
+        <div id="account-warning" hidden role="alert">
+          <strong>Check the account before importing</strong>
+          <div id="account-reason"></div>
+          <a href="#account">Review account and dates</a>
+        </div>
+        <div id="verification" hidden role="status"></div>
+        <section id="findings" hidden aria-label="Reconciliation findings"></section>
+        <p role="status" id="comparison-status"></p>
+        <details id="possible-matches" hidden><summary></summary><p>These bank rows may already be in Firefly. Compare each row with the listed Firefly entry to see whether they are the same transaction.</p><ul></ul></details>
+        <details id="ledger-only" hidden><summary>In Firefly only</summary><p>These transactions appear in the selected Firefly account. We found no matching row in this CSV. Check whether they appear on your bank statement.</p><ul></ul></details>
+        <section id="export-panel" hidden>
+          <label>Audit short name (1–20 letters, digits or hyphens) <input id="audit-name" maxlength="20" pattern="[A-Za-z0-9-]{1,20}" autocomplete="off"></label>
+          <p class="muted">Suggested from the selected account. You can customize it before downloading.</p>
+          <p id="audit-tag-status" role="status"></p>
+          <p id="batch-status" role="status"></p>
+          <h3 id="import-heading" tabindex="-1"></h3>
+          <details id="guide-progress"><summary>View reconciliation steps</summary><ol id="guide-steps"></ol></details>
+          <p id="guide-later"></p>
+          <div id="standard-review">
+            <p id="export-count"></p>
+            <details id="export-review"><summary>Review selected transactions</summary><div id="export-rows"></div></details>
+          </div>
+          <section id="verified-panel" hidden>
+            <p>Check each group against your statement. Confirm only separate transactions. We’ll include only those missing from Firefly III.</p>
+            <div id="verified-rows"></div>
+            <p id="verified-count" role="status"></p>
+          </section>
+          <section id="mapping-section" hidden>
+            <h3>Opposing accounts</h3>
+            <p>Review the account on the other side of each selected transaction. Choose an existing account or enter a new name for the importer. Bank descriptions stay unchanged.</p>
+            <p>For transfers, check the other account first to avoid importing both sides. Search by name or ID to narrow the first 60 results.</p>
+            <p id="mapping-history"></p>
+            <div id="mapping-review"></div>
+          </section>
+          <div id="guide-files" hidden>
+            <p id="export-help">Download both files and import them together in Firefly III Data Importer with duplicate detection enabled.</p>
+            <button type="button" id="export-csv" hidden>Download CSV</button>
+            <button type="button" id="export-json" hidden>Download config JSON</button>
+            <p class="repeat-caution" id="repeat-caution" hidden>Duplicate detection is off for this batch. Import this verified CSV and JSON together only once.</p>
+            <button type="button" id="verified-csv" hidden>Download verified CSV</button>
+            <button type="button" id="verified-json" hidden>Download verified JSON</button>
+            <p role="status" id="export-status"></p>
+          </div>
+          <div id="guide-verify" hidden>
+            <p>After importing in Firefly III, compare again to verify the transactions and ending balance.</p>
+            <button type="button" id="export-again">Compare again</button>
+          </div>
+          <button type="button" id="guide-back" hidden>Change selection</button>
+          <button type="button" id="guide-continue"></button>
+          <button type="button" id="guide-next" hidden>Continue to verification</button>
+        </section>
+        <table><thead><tr><th>Source line</th><th>Audit date</th><th>Original date</th><th>Description</th><th>Signed amount</th><th>Review</th></tr></thead><tbody id="rows"></tbody></table>
+        <div class="pager"><button type="button" id="previous">Previous</button>
+          <form id="page-jump">
+            <label for="page">Page</label>
+            <input id="page" type="number" min="1" step="1" required inputmode="numeric" enterkeyhint="go"
+              aria-describedby="page-total" title="Enter a page number and press Enter">
+            <span id="page-total"></span>
+          </form>
+          <button type="button" id="following">Next</button></div>
+      </section>
+    </section>
+  </main>
+</body>
+</html>
