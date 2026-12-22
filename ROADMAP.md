@@ -18,12 +18,9 @@ These are tentative planning windows. Each phase depends on the checks below. La
 
 ## 1. Finish account reconciliation
 
-Statement selection, CSV preview and comparison are on the development branch. The [first export](https://github.com/blakbro2k/rocketflyIII/pull/82) is under review. Remaining work follows the user through one audit.
+The [asset reconciliation workflow](docs/reconciliation.md) now includes CSV preview, comparison, opposing account review, separate export passes, dated balance checks and completed history.
 
-1. **Review the differences.** Show the evidence for possible matches, allow one-to-one decisions and let users exclude rows. Confirm legitimate repeats against the statement. Keep routine payee mapping out of the comparison step.
-2. **Prepare the import.** Show the source lines, audit tag, selected totals and projected balance. Pair each CSV with its importer JSON. Keep duplicate detection enabled for the standard pass.
-3. **Verify the result.** Reopen a saved run after a manual import. Read fresh Firefly activity, identify newly matched rows and show any shortfall. Offer a separate repeat pass only for explicitly approved occurrences that are still missing.
-4. **Check the balance.** Compare with an independent statement balance for the same currency and date. Explain unresolved differences and incomplete history.
+Remaining work includes full coverage of quiet dates, explicit one-to-one decisions for ambiguous matches and resuming a saved run after leaving the page. Liability reconciliation is separate from the asset workflow.
 
 **Acceptance example.** A statement contains two identical purchases. If Firefly contains zero, one or two matching entries, the final number to recover is two, one or zero respectively. Repeating verification against the same ledger must produce the same result.
 

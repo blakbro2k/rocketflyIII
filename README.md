@@ -37,15 +37,15 @@ Each numbered suggestion shows the original withdrawal and deposit, their accoun
 
 Matching amounts and nearby dates are evidence, not confirmation. Review the records before making any corrections manually in Firefly III. Existing transfers are excluded as candidate legs, and possible overlap with existing transfers is flagged.
 
+## Account reconciliation
+
+Open **Utilities → Account Reconciliation** to compare a bank CSV with an authorized asset account. Review unmatched entries, confirm legitimate repeats and check the balance projection. Rocketfly prepares a CSV and matching Firefly III Data Importer JSON for each pass. You control the import.
+
+Keep the audit tab open. Compare again after importing to verify actual balances and transactions. Completed periods appear in reconciliation history and on the Accounts page. Unfinished sessions do not survive a reload.
+
+[Follow the reconciliation guide](docs/reconciliation.md) for date coverage, account mapping, duplicate protection and post-import checks.
+
 ## Coming next
-
-### Account reconciliation
-
-The development branch can compare a bank CSV with a permitted Firefly III account over a selected date range. Review matched transactions, missing rows, possible matches and entries found only in Firefly. Repeated statement rows retain their source lines so you can check each occurrence.
-
-The [first export under review](https://github.com/blakbro2k/rocketflyIII/pull/82) pairs a CSV of selected missing transactions with a JSON configuration for Firefly III Data Importer. You run the import separately. The first pass holds repeated rows for review.
-
-Before release, the goal is to let you confirm legitimate repeats, check the projected balance, save the audit and return after importing to verify exactly which rows still need attention.
 
 ### Subscription suggestions
 
