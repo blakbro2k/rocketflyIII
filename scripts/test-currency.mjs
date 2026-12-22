@@ -23,3 +23,15 @@ test("currency display preserves precision and respects account preferences", as
     }).format(value));
   }
 });
+
+test("eight decimal places survive CSV preview and importer export", async () => {
+  const {preview, parseCsv} = await import("../src/main/resources/static/bank-csv.js");
+  const {importFiles} = await import("../src/main/resources/static/reconciliation-export.js");
+  const {rows} = preview(parseCsv("Date,Description,Amount\n2025-01-01,Shop,-0.00000001"),
+    {date:0,description:1,amount:2}, {start:"2025-01-01",end:"2025-01-31",format:"YMD",currency:"BTC"});
+  rows[0].opposing = {name:"Shop"};
+  const files = importFiles(rows, {id:"101",name:"Checking",currency:"BTC"});
+  assert.deepEqual(parseCsv(files.csv)[1].fields.slice(3,5), ["-0.00000001","BTC"]);
+});
+
+test.todo("#69 use refreshed Firefly symbols and precision for custom and mixed currencies");

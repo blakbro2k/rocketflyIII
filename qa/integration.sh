@@ -7,6 +7,7 @@ trap 'docker compose down -v --remove-orphans' EXIT
 docker compose up -d firefly
 api=http://127.0.0.1:18082/api/v1
 curl -fsS --retry 60 --retry-delay 3 --retry-all-errors "http://127.0.0.1:18082/login" -o /dev/null || exit 1
+docker compose exec -T firefly php artisan passport:client --personal --provider=users --name=qa --no-interaction >/dev/null
 token=$(docker compose exec -T firefly php -r '
 require "vendor/autoload.php";
 $app = require "bootstrap/app.php";

@@ -85,3 +85,11 @@ test("Posting dates govern both period boundaries and a verified zero close", ()
   assert.deepEqual(closingCandidate(records,rows,4),{date:"2025-01-31",value:"0.00"});
   assert.equal(closingCandidate(records,rows.slice(0,1),4),null);
 });
+
+test("#56 valid statement with no activity in the chosen period", () => {
+  const report = run("date,memo,amount\n12/31/2024,Before,-12\n2/1/2025,After,14");
+  assert.equal(report.inRange, 0);
+  assert.equal(report.eligible, 0);
+  assert.deepEqual(report.rows.map(row => [row.line, row.outside, row.problems]),
+    [[2, true, []], [3, true, []]]);
+});

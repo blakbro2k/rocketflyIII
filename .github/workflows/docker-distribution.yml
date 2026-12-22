@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -41,7 +41,7 @@ jobs:
           npm install --no-save --ignore-scripts @playwright/test@1.57.0
           npx playwright install --with-deps chromium
           python3 qa/firefly_fixture.py &
-          SETUP_TOKEN="$token" npx playwright test qa/reconciliation.spec.cjs --workers=1 --reporter=list
+          SETUP_TOKEN="$token" npx playwright test qa/reconciliation.spec.cjs --workers=1 --reporter=list --timeout=12000
       - name: Remove disposable installation
         if: always()
         working-directory: distribution
