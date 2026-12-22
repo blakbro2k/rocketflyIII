@@ -39,7 +39,9 @@ jobs:
           java-version: 21
           cache: maven
       - if: env.DAY == '' || env.DAY == '7'
-        run: sh mvnw -B -ntp -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage
+        run: |
+          sh mvnw --version || { sleep 5 && sh mvnw --version; }
+          sh mvnw -B -ntp -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage
       - uses: actions/upload-artifact@v4
         if: env.DAY == '' || env.DAY == '7'
         with:

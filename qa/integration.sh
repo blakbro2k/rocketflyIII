@@ -13,12 +13,22 @@ require "vendor/autoload.php";
 $app = require "bootstrap/app.php";
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 $user = FireflyIII\User::create(["email"=>"fixture@example.org", "password"=>bcrypt(bin2hex(random_bytes(24)))]);
+event(new FireflyIII\Events\Security\System\NewUserRegistered(new FireflyIII\Notifications\Notifiables\OwnerNotifiable(), $user));
+$user->refresh();
+auth()->setUser($user);
+$currencies = app(FireflyIII\Repositories\Currency\CurrencyRepositoryInterface::class);
+$usd = $currencies->findByCode("USD");
+$currencies->enable($usd);
+$currencies->makePrimary($usd);
 echo PHP_EOL . $user->createToken("qa")->accessToken;
 ' | grep -E "^eyJ[[:alnum:]_.-]+$")
 echo "::add-mask::$token"
 export FIREFLY_III_ACCESS_TOKEN="$token"
 request() {
-  curl -fsS -H "Authorization: Bearer $token" -H "Accept: application/json" "$@"
+  curl -fsS -H "Authorization: Bearer $token" -H "Accept: application/json" "$@" || {
+    docker compose logs --tail 80 firefly | grep -E 'ERROR|Exception' | cut -c1-220 >&2
+    return 1
+  }
 }
 id=$(request "$api/accounts" -d 'name=Checking&type=asset&account_role=defaultAsset&currency_code=USD' | jq -er .data.id)
 mkdir fixture

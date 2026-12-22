@@ -29,10 +29,13 @@ jobs:
         working-directory: distribution
         run: |
           python3 -m unittest discover -s . -p test_launch.py -v
-          docker build --build-arg ROCKETFLY_VERSION=0.0.0 --target build -t rocketflyiii-build-check ..
+          build_check() {
+            docker build --build-arg ROCKETFLY_VERSION=0.0.0 --target build -t rocketflyiii-build-check ..
+          }
+          build_check || { sleep 5 && build_check; }
           docker run --rm rocketflyiii-build-check sh -c 'jar xf target/rocketflyiii-*.jar BOOT-INF/classes/static/version.json && grep -Fx '\''{"version":"0.0.0"}'\'' BOOT-INF/classes/static/version.json'
           docker run --rm -v "$RUNNER_TEMP/site:/src/target/site" rocketflyiii-build-check sh mvnw -B org.jacoco:jacoco-maven-plugin:0.8.13:prepare-agent test org.jacoco:jacoco-maven-plugin:0.8.13:report
-          docker build -t ghcr.io/blakbro2k/rocketflyiii:smoke ..
+          docker build --build-arg ROCKETFLY_VERSION=0.0.0 -t ghcr.io/blakbro2k/rocketflyiii:smoke ..
           docker compose up -d --pull never
           python3 -c "from launch import wait_for_startup; wait_for_startup('http://127.0.0.1:8080')"
           token=$(docker compose exec -T rocketflyiii java /app/SetupToken.java | awk '{print $NF}')
@@ -42,6 +45,12 @@ jobs:
           npx playwright install --with-deps chromium
           python3 qa/firefly_fixture.py &
           SETUP_TOKEN="$token" npx playwright test qa/reconciliation.spec.cjs --workers=1 --reporter=list --timeout=12000
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: synthetic-browser-traces
+          path: test-results/**/trace.zip
+          retention-days: 2
       - name: Remove disposable installation
         if: always()
         working-directory: distribution
@@ -51,6 +60,7 @@ jobs:
         with:
           name: java-coverage
           path: ${{ runner.temp }}/site/jacoco
+          if-no-files-found: error
           retention-days: 7
 
   analysis:
@@ -62,7 +72,9 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: maven
-      - run: sh mvnw -B -ntp compile com.github.spotbugs:spotbugs-maven-plugin:4.9.3.0:spotbugs
+      - run: |
+          sh mvnw --version || { sleep 5 && sh mvnw --version; }
+          sh mvnw -B -ntp compile com.github.spotbugs:spotbugs-maven-plugin:4.9.3.0:spotbugs
       - uses: actions/upload-artifact@v4
         with:
           name: spotbugs
