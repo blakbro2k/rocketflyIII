@@ -63,7 +63,8 @@ export function setupGuide({standard,held,completed,selection,downloaded=[]}) {
     el("standard-review").hidden = current !== 0 || !standard;
     el("verified-panel").hidden = current !== 0 || standard;
     el("guide-continue").hidden = current !== 0;
-    el("guide-continue").disabled = !selection.count;
+    el("mapping-section").hidden = current !== 0 || !selection.count;
+    el("guide-continue").disabled = !selection.count || !!selection.unresolved;
     el("guide-continue").textContent = "Continue with " + selection.count + (selection.count === 1 ? " transaction" : " transactions");
     el("guide-back").hidden = current === 0;
     el("guide-back").textContent = current === 2 ? "Back to downloads" : "Change selection";
@@ -79,7 +80,7 @@ export function setupGuide({standard,held,completed,selection,downloaded=[]}) {
     render();
     el("import-heading").focus();
   }
-  el("guide-continue").onclick = () => { if (selection.count) go(1); };
+  el("guide-continue").onclick = () => { if (selection.count && !selection.unresolved) go(1); };
   el("guide-back").onclick = () => go(current-1);
   el("guide-next").onclick = () => { if (files.size === 2) go(2); };
   render();

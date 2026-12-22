@@ -198,3 +198,16 @@
   #export-panel button, #target-balance button { width: 100%; white-space: normal; }
   #export-panel .check-row { overflow-wrap: anywhere; }
 }
+
+#mapping-section { margin-block: 1rem; }
+#mapping-review [data-line] {
+  margin-block: .75rem;
+  padding: .85rem;
+  background: white;
+  border: 1px solid #d5cdf1;
+  border-radius: .5rem;
+}
+#mapping-review [data-line].mapping-error { border-left: .3rem solid #b94a23; }
+#mapping-review small { color: #922d12; display: block; }
+#mapping-review [data-line] input, #mapping-review select { margin-bottom: .5rem; }
+#mapping-review [role=status] { font-weight: 700; }

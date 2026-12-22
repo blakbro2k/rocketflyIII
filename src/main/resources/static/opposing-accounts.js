@@ -1,3 +1,5 @@
+import {displayMoney} from "./bank-csv.js";
+
 // Preserve the bank text for display and export. Only comparison keys are normalized.
 function merchantKey(text) {
   return text.normalize("NFKC").toLowerCase()
@@ -38,4 +40,179 @@ export function mappingSuggestions(bank, ledger, accounts) {
     suggestions.set(row.line, {label, candidates});
   }
   return suggestions;
+}
+
+export function permittedAccounts(accounts, owner) {
+  return accounts.filter(a => /^[1-9]\d*$/.test(a.id) && Number.isSafeInteger(Number(a.id)) &&
+    String(a.id) !== String(owner) && a.name.trim() && ["expense","revenue","asset"].includes(a.type.toLowerCase()))
+    .sort((a,b) => a.name.localeCompare(b.name));
+}
+
+export function compatible(row, account) {
+  const type = account.type.toLowerCase();
+  return type === "asset" || type === (row.amount < 0n ? "expense" : "revenue");
+}
+
+export function directory(accounts) {
+  const ids = new Map(accounts.map(a => [a.id,a]));
+  const names = new Set(accounts.map(a => merchantKey(a.name)));
+  return {ids,names};
+}
+
+export function validMapping(row, index) {
+  const a = row.opposing;
+  if (!a?.name?.trim()) return false;
+  if (a.id == null) return a.name.length <= 255 && !index.names.has(merchantKey(a.name));
+  const current = index.ids.get(a.id);
+  return current?.name === a.name && current.type === a.type && compatible(row,current);
+}
+
+export function prepareMappings(rows, suggestions, index) {
+  for (const row of rows) {
+    if (row.opposing !== undefined) {
+      if (!validMapping(row,index)) row.opposing = null;
+      continue;
+    }
+    const {candidates} = suggestions.get(row.line);
+    const first = candidates[0];
+    row.opposing = candidates.length === 1 && first.type.toLowerCase() !== "asset" &&
+      compatible(row,first) ? first : null;
+  }
+}
+
+// One importer column maps a given name to only one Firefly ID.
+export function mappingProblems(rows, index) {
+  const issues = new Map(), names = new Map();
+  for (const row of rows) {
+    if (!validMapping(row,index)) {
+      issues.set(row.line,"Choose a compatible account or enter a distinct new name.");
+      continue;
+    }
+    const {name,id} = row.opposing;
+    const prior = names.get(name);
+    if (prior && prior.opposing.id !== id) {
+      const message = "This name maps to different IDs. Use one ID or export these rows separately.";
+      issues.set(row.line,message);
+      issues.set(prior.line,message);
+    } else names.set(name,row);
+  }
+  return issues;
+}
+
+export function mappingReview(root, accounts, index, suggestions, changed) {
+  const el = tag => document.createElement(tag);
+  const status = el("p"), controls = el("div"), cards = el("div");
+  status.setAttribute("role","status");
+  const button = (text, action) => {
+    const b = el("button");
+    b.type = "button";
+    b.textContent = text;
+    b.onclick = action;
+    return b;
+  };
+  let selected = [], issues = new Map(), page = 0;
+  const size = 10;
+  const previous = button("Previous",()=>{ page--; render(); });
+  const next = button("Next",()=>{ page++; render(); });
+  const pageLabel = el("span");
+  const pending = button("Show first unresolved",()=>{
+    page = Math.floor(selected.findIndex(r=>issues.has(r.line))/size);
+    render();
+    cards.querySelector(".mapping-error select")?.focus();
+  });
+  const useNames = button("Use descriptions for unknown accounts",()=>{
+    for (const row of selected) {
+      if (!row.opposing && !suggestions.get(row.line).candidates.length)
+        row.opposing = {name:row.description.trim()};
+    }
+    changed();
+  });
+  controls.className = "pager";
+  controls.append(pending,useNames,previous,pageLabel,next);
+  root.replaceChildren(status,controls,cards);
+
+  function render() {
+    const pages = Math.ceil(selected.length / size);
+    page = Math.max(0,Math.min(page,pages-1));
+    previous.disabled = !page;
+    next.disabled = page+1 >= pages;
+    previous.hidden = next.hidden = pageLabel.hidden = pages <= 1;
+    pageLabel.textContent = "Page " + (page+1) + " of " + pages;
+    cards.replaceChildren();
+    for (const row of selected.slice(page*size,(page+1)*size)) {
+      const suggestion = suggestions.get(row.line);
+      const card = el("div"), title = el("strong"), hint = el("p"), select = el("select");
+      const search = el("input"), name = el("input"), error = el("small");
+      const line = "Line " + row.line;
+      title.textContent = line + " · " + row.date + " · " + displayMoney(row.amount) + " · " + row.description;
+      hint.textContent = suggestion.label;
+      const candidates = suggestion.candidates;
+      if (candidates.some(a=>!compatible(row,a)))
+        hint.textContent += row.amount < 0n ? ". Review this reversal and select an expense or transfer account." :
+          ". For this credit, choose a revenue or transfer account. Check possible refunds before importing.";
+      const recommended = new Set(candidates.map(a=>a.id));
+      if (candidates.some(a=>a.type.toLowerCase()==="asset"))
+        hint.textContent += " Check the other account for an existing transfer before choosing it.";
+      search.type = "search";
+      search.placeholder = "Find an existing account";
+      search.setAttribute("aria-label",line + " search permitted accounts");
+      select.setAttribute("aria-label",line + " opposing account");
+      name.setAttribute("aria-label",line + " new opposing account name");
+      name.maxLength = 255;
+      const isNew = row.opposing && !row.opposing.id;
+      name.hidden = !isNew;
+      name.value = isNew ? row.opposing.name : "";
+      function options() {
+        const query = search.value.trim().toLowerCase();
+        select.replaceChildren(new Option("Choose an account",""),
+          new Option("New " + (row.amount < 0n ? "expense" : "revenue") + " name…","new"));
+        const shown = new Set();
+        function addOption(a) {
+          if (!a || shown.has(a.id)) return;
+          shown.add(a.id);
+          const opt = new Option((recommended.has(a.id) ? "Suggested · " : "") +
+            a.name + " · " + (a.type.toLowerCase()==="asset" ? "transfer" : a.type) + " #" + a.id,a.id);
+          opt.disabled = !compatible(row,a);
+          select.add(opt);
+        }
+        addOption(index.ids.get(row.opposing?.id));
+        for (const a of candidates) if (!query || a.name.toLowerCase().includes(query)) addOption(a);
+        for (const a of accounts) {
+          if (shown.size >= 60) break;
+          if (!query || a.name.toLowerCase().includes(query) || a.id === query) addOption(a);
+        }
+        select.value = row.opposing?.id || (row.opposing ? "new" : "");
+      }
+      options();
+      search.oninput = options;
+      select.onchange = () => {
+        name.hidden = select.value !== "new";
+        if (!name.hidden) name.value = row.description.trim();
+        row.opposing = name.hidden ? index.ids.get(select.value) || null : {name:name.value};
+        changed(true);
+        if (!name.hidden) { name.focus(); name.select(); }
+      };
+      name.oninput = () => { row.opposing = {name:name.value.trim()}; changed(true); };
+      card.dataset.line = row.line;
+      card.append(title,hint,search,select,name,error);
+      cards.append(card);
+    }
+    mark();
+  }
+  function mark() {
+    for (const card of cards.children) {
+      const message = issues.get(Number(card.dataset.line));
+      card.classList.toggle("mapping-error",!!message);
+      card.lastChild.textContent = message || "";
+    }
+  }
+  return (rows, keepFocus=false) => {
+    selected = rows;
+    issues = mappingProblems(rows,index);
+    status.textContent = rows.length + " selected · " + issues.size + " unresolved opposing accounts";
+    pending.hidden = !issues.size;
+    useNames.hidden = !rows.some(row=>!row.opposing && !suggestions.get(row.line).candidates.length);
+    if (keepFocus) mark(); else render();
+    return issues.size;
+  };
 }

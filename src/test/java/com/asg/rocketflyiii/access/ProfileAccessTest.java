@@ -254,6 +254,29 @@ class ProfileAccessTest {
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/accounts/102/reconciliation").param("start", day).param("end", day).session(admin))
                 .andExpect(status().isBadRequest());
+        when(firefly.getAccountsPage(1)).thenReturn(new FireflyPage(List.of(
+                json.readTree("""
+                        {"id":"101","attributes":{"name":"Checking","type":"asset"}}
+                        """),
+                json.readTree("""
+                        {"id":"202","attributes":{"name":"Grocer","type":"expense"}}
+                        """),
+                json.readTree("""
+                        {"id":"303","attributes":{"name":"Private","type":"revenue"}}
+                        """)), new FireflyMeta(new FireflyPagination(3, 3, 50, 1, 1))));
+        String counterpartiesPath = audit + "/counterparties";
+        mvc.perform(get(counterpartiesPath).session(family)).andExpect(status().isOk()).andExpect(content().string("[]"));
+        store.saveRole(role.id(), new AccessStore.RoleInput("Family",
+                Set.of(AccessStore.Grant.RECONCILIATION, new AccessStore.Grant("account", "101"),
+                        new AccessStore.Grant("account", "202"))));
+        mvc.perform(get(counterpartiesPath).session(family)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value("202")).andExpect(jsonPath("$[0].name").value("Grocer"));
+        mvc.perform(get("/api/accounts/303/reconciliation/counterparties").session(family))
+                .andExpect(status().isForbidden());
+        store.saveRole(role.id(), new AccessStore.RoleInput("Family",
+                Set.of(AccessStore.Grant.RECONCILIATION, new AccessStore.Grant("account", "101"))));
+        mvc.perform(get(counterpartiesPath).session(family)).andExpect(status().isOk()).andExpect(content().string("[]"));
         var asOf = java.time.LocalDate.parse(day);
         when(firefly.getDatedAccount(101, asOf)).thenReturn(json.readTree("""
                 {"type":"asset","currency_code":"USD","current_balance":"25.000000000000","current_balance_date":"2025-01-31T12:00:00Z"}
