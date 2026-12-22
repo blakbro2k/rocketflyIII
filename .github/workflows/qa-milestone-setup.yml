@@ -1,0 +1,32 @@
+name: Initialize QA milestone
+on:
+  push:
+    branches: [feature/automated-quality-assurance]
+    paths: [.github/workflows/qa-milestone-setup.yml]
+permissions:
+  issues: write
+jobs:
+  milestone:
+    if: github.repository == 'blakbro2k/rocketflyIII'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Create or reuse milestone and assign QA issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: Testing and Quality Assurance
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          num=$(gh api "$repo/milestones?state=all&per_page=100" --paginate --jq '.[] | select(.title=="Testing and Quality Assurance") | .number')
+          if [[ -z "$num" ]]; then
+            num=$(gh api "$repo/milestones" -f title="$TITLE" -f description="Automate regression, coverage, browser, integration and release checks on standard GitHub-hosted runners." --jq .number)
+          fi
+          [[ "$num" =~ ^[0-9]+$ ]]
+          echo "QA milestone $num"
+          for id in 106 107 108 109 110; do
+            current=$(gh api "$repo/issues/$id" --jq '.milestone.number // 0')
+            if [[ "$current" == 0 ]]; then
+              gh api --method PATCH "$repo/issues/$id" -F milestone="$num" --silent
+            fi
+          done
