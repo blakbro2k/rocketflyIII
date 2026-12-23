@@ -469,6 +469,7 @@ function updatePreview() {
       !row.outside && !records[i+1].fields[map.balance]?.trim());
     byId("balance-reason").textContent = candidate ? "" :
       (missing ? "The CSV is missing running balances." :
+        report.eligible === 0 ? "No in-range balance is available." :
         report.eligible < 2 ? "A single row cannot verify a running balance." :
         "The running balances are inconsistent with the amounts or date order.") +
       " Enter the posted bank balance and date to compare.";
@@ -479,18 +480,16 @@ function updatePreview() {
       byId("columns").before(hint);
     }
     const dates = report.rows.filter(row => !row.outside && !row.problems.length).map(row => row.date).sort();
-    const latest = dates.at(-1) || start.value;
-    report.evidenceStart = dates[0];
     report.evidenceEnd = dates.at(-1);
     const targetDate = byId("balance-date");
-    targetDate.min = latest;
+    targetDate.min = report.evidenceEnd || start.value;
     targetDate.max = end.value;
     byId("closing-label").textContent = "Posted bank balance (" + currency + ")";
     byId("reset-target").hidden = !candidate;
     byId("target-edit").querySelector("summary").textContent = candidate ? "Change target balance" : "Enter a posted balance";
     byId("target-edit").open = !candidate;
     byId("closing").value = "";
-    targetDate.value = candidate?.date || latest;
+    targetDate.value = candidate?.date || report.evidenceEnd || end.value;
     describeTarget();
     const errors = report.rows.filter(r => r.problems.length).length;
     const outside = report.rows.filter(r => r.outside).length;
@@ -560,15 +559,15 @@ function describeTarget() {
     scope.id = "effective-audit-scope";
     byId("target-summary").after(scope);
   }
-  scope.textContent = report.evidenceStart ? "Requested: " + start.value + " through " + end.value +
-    " · Effective audit: " + report.evidenceStart + " through " + (balanceDate || "date required") +
-    " (start inferred from first CSV transaction, using mapped posting dates when available). Dates outside this scope remain unverified. Confirm the CSV contains all activity within this interval." : "No valid CSV transactions in the requested period.";
+  scope.textContent = "Transaction review: " + start.value + " through " + end.value + "." +
+    (report.rows.some(row => row.problems.length) ? " Correct CSV errors before comparing." :
+      report.inRange ? "" : " No bank activity in this period. Check the file and enter a posted balance.");
   byId("target-summary").textContent = closing == null
     ? manual ? "Check the balance format below." : "A posted balance is required for this date."
     : account.selectedOptions[0].dataset.currency + " " + closing + " on " + balanceDate +
       (manual ? " · Entered manually." : " · From your bank CSV.") +
       " Rocketfly III will check Firefly against this balance." +
-      (balanceDate < end.value ? " Later dates will remain unverified." : "");
+      (balanceDate < end.value ? " Later transactions are reviewed but balances after this date remain unverified." : "");
 }
 byId("reset-target").onclick = () => {
   byId("closing").value = "";
@@ -596,13 +595,13 @@ byId("compare").addEventListener("submit", async event => {
   }
   const tolerance = Number(byId("tolerance").value);
   const checkpoint = target();
-  const effectiveStart = report.evidenceStart;
   const effectiveEnd = checkpoint.balanceDate;
-  if (checkpoint.closing == null || !validCutoff(effectiveEnd, report.evidenceEnd, end.value)) {
-    message.textContent = "Provide valid CSV activity and a closing date on or after the last included transaction, within the requested period.";
+  if (checkpoint.closing == null || !validCutoff(effectiveEnd, report.evidenceEnd, end.value, start.value)) {
+    message.textContent = "Enter a posted balance within the selected period, dated on or after any included transactions.";
     return;
   }
-  const params = new URLSearchParams({start:effectiveStart, end:effectiveEnd, tolerance});
+  // Review the full statement period, even when the last posted balance is earlier.
+  const params = new URLSearchParams({start:start.value, end:end.value, tolerance});
   message.textContent = "Reading Firefly account history…";
   try {
     const entries = await api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/ledger?" + params);
@@ -610,7 +609,7 @@ byId("compare").addEventListener("submit", async event => {
     const bank = report.rows.filter(row => !row.outside).map(row => ({
       line:row.line, date:row.date, description:row.description, amount:displayMoney(row.amount), currency
     }));
-    comparison = reconcile(bank,entries,effectiveStart,effectiveEnd,tolerance);
+    comparison = reconcile(bank,entries,start.value,end.value,tolerance);
     const outcomes = [...comparison.results.values()];
     const matched = outcomes.filter(text=>text.startsWith("Matched")).length;
     const missing = outcomes.filter(text=>text.startsWith("No Firefly match")).length;
@@ -632,7 +631,7 @@ byId("compare").addEventListener("submit", async event => {
     }
     details.querySelector("summary").textContent = "In Firefly only (" + comparison.unmatched.length + ")";
     details.hidden = !comparison.unmatched.length;
-    details.open = false;
+    details.open = comparison.unmatched.some(entry => entry.date > effectiveEnd);
     const possible = byId("possible-matches"), possibleList = possible.querySelector("ul");
     report.rows.forEach((row,index) => {
       const outcome = comparison.results.get(row.line);
@@ -647,7 +646,7 @@ byId("compare").addEventListener("submit", async event => {
     let accounts = [], history = entries;
     if (missing) {
       const root = "/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/";
-      const before = new Date(effectiveStart + "T00:00:00Z");
+      const before = new Date(start.value + "T00:00:00Z");
       before.setUTCDate(before.getUTCDate() - tolerance - 1);
       const last = before.toISOString().slice(0,10);
       before.setUTCDate(before.getUTCDate() - 89);
@@ -662,8 +661,9 @@ byId("compare").addEventListener("submit", async event => {
         "Earlier history unavailable. Suggestions use account names and the current comparison only.";
     }
     const selection = prepareExport(bank, params, tolerance, accounts, history);
-    void verify(bank, comparison, {start:effectiveStart, end:effectiveEnd, tolerance, currency,
-      ...checkpoint, requestedStart:start.value, requestedEnd:end.value}, () => version === comparisonVersion, selection);
+    // Only the period backed by a posted balance may enter history and account badges.
+    void verify(bank, comparison, {start:start.value, end:effectiveEnd, tolerance, currency,
+      ...checkpoint, requestedEnd:end.value}, () => version === comparisonVersion, selection);
     renderPage();
   } catch (error) {
     if (version === comparisonVersion) message.textContent = "Comparison unavailable. " + error.message;
