@@ -125,13 +125,14 @@ test("#112 review quiet dates and verify only the evidenced period", async ({pag
     const result = await response.json();
     expect.soft(response.request().postDataJSON().start).toBe(period + "-01");
     expect.soft(Number(result.ledgerOpen)).toBe(month === "01" ? 100 : 92);
-    const list = page.locator("#ledger-only");
-    if (await list.isVisible() && !(await list.evaluate(e => e.open))) await list.locator("summary").click();
+    expect.soft(response.request().postDataJSON().end).toBe(period + "-" + cutoff);
+    expect.soft(Number(result.bankClose)).toBe(Number(closing));
     await expect.soft(page.getByText("Ledger debit " + debit, {exact:false}).filter({visible:true}).first()).toBeVisible({timeout:2000});
     const badges = await (await page.request.get("/api/me/reconciliation/matches")).json();
     if (month === "03") {
       expect(badges).toContainEqual(expect.objectContaining({accountId:"101",start:"2025-03-01",through:"2025-03-24"}));
       await expect(page.locator("#verification")).toContainText("2025-03-24");
+      await expect(page.locator("#history-list")).toContainText("2025-03-01 through 2025-03-24");
     } else {
       expect(badges).toEqual([]);
     }

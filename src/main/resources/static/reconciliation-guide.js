@@ -19,8 +19,9 @@ export function openingRange(start, end, openingDate) {
   return {opening, suggested:next.toISOString().slice(0,10)};
 }
 
-export function validCutoff(date, latest, end) {
-  return Boolean(latest && date && date >= latest && date <= end);
+export function validCutoff(date, latest, end, start) {
+  const earliest = latest ?? start;
+  return Boolean(earliest && date && date >= earliest && date <= end);
 }
 
 export function guideSteps(standard, repeats, completed=false) {
