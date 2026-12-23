@@ -1,0 +1,36 @@
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: 'yes'
+      MARIADB_DATABASE: firefly
+      MARIADB_USER: firefly
+      MARIADB_PASSWORD: disposable
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      retries: 30
+  firefly:
+    image: fireflyiii/core:version-6.7.15
+    depends_on:
+      db:
+        condition: service_healthy
+    ports: ["127.0.0.1:18082:8080"]
+    environment:
+      APP_KEY: ${APP_KEY:?}
+      APP_URL: http://firefly:8080
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: firefly
+      DB_USERNAME: firefly
+      DB_PASSWORD: disposable
+      MAIL_MAILER: log
+      SEND_REGISTRATION_MAIL: 'false'
+      SEND_ERROR_MESSAGE: 'false'
+  importer:
+    image: fireflyiii/data-importer:version-2.3.8
+    environment:
+      FIREFLY_III_URL: http://firefly:8080
+      IMPORT_DIR_ALLOWLIST: /import
+    volumes: ["./fixture:/import:ro"]
