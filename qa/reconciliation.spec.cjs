@@ -176,8 +176,12 @@ test('#115 balance evidence, help and mapped posting dates', async ({page}) => {
       expect(result.payload.balanceDate).toBe('2025-01-16');
     }
   }
-  await page.getByRole('button',{name:'Why am I being asked this?'}).click();
+  const help = page.getByRole('button',{name:'Why am I being asked this?'});
+  await expect(help).toHaveText('Why am I being asked this?');
+  await help.click();
   await expect(page.getByRole('dialog',{name:'Why am I being asked this?'})).toBeVisible();
+  await expect(page.locator('#balance-info')).toContainText('calculate your opening balance');
+  await expect(page.locator('#balance-info')).toContainText('compares both balances with Firefly III');
   await expect(page.locator('#balance-info')).toContainText('8 decimal places');
   await expect(page.locator('#close-balance-info')).toBeFocused();
   await page.keyboard.press('Escape');

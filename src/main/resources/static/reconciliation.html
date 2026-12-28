@@ -92,12 +92,13 @@
           <small id="tolerance-help">Look for Firefly entries this many days before or after the bank date. Use 0 for the same day.</small>
           <section id="target-balance">
             <strong>Target ending balance</strong>
-            <button type="button" id="balance-help" aria-haspopup="dialog" aria-controls="balance-info" aria-label="Why am I being asked this?">?</button>
+            <button type="button" id="balance-help" aria-haspopup="dialog" aria-controls="balance-info">Why am I being asked this?</button>
             <dialog id="balance-info" aria-labelledby="balance-title">
               <h3 id="balance-title">Why am I being asked this?</h3>
-              <p>Deposits minus withdrawals tell us the net activity. The same activity can leave different balances depending on where you started.</p>
-              <p>Your bank’s closing balance gives us an independent check. Subtracting net activity from it gives the implied opening balance, so we can check both ends against Firefly III.</p>
+              <p>Your transactions show how much your balance changed. Your bank’s closing balance tells us how much was in the account at the end of that day.</p>
+              <p>Rocketfly III uses that amount and the transactions in your CSV to calculate your opening balance. It compares both balances with Firefly III to help you spot missing transactions or an incorrect starting balance.</p>
               <p>Check that your CSV includes all transactions posted through the selected date. Exclude pending transactions.</p>
+              <h4>Amount format</h4>
               <p>Enter an amount such as 2,066.25, -2066.25 or 0.00. Commas are optional. Use a decimal point and up to 34 whole digits and 8 decimal places.</p>
               <button type="button" id="close-balance-info" autofocus>Close</button>
             </dialog>
