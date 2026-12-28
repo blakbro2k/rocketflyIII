@@ -210,7 +210,7 @@ document.addEventListener("rocketfly:access-denied", () => {
   next.disabled = true;
   upload.hidden = true;
   openingCheck.hidden = openingWarning.hidden = true;
-  for (const id of ["rows", "history-list", "last-check", "audit-context", "totals", "target-summary", "balance-reason"])
+  for (const id of ["rows", "history-list", "last-check", "audit-context", "totals", "target-summary", "balance-reason", "effective-audit-scope"])
     byId(id).replaceChildren();
   byId("history").hidden = true;
   byId("closing").value = "";
@@ -484,12 +484,14 @@ function updatePreview() {
     report.candidate = candidate;
     const missing = map.balance == null || report.rows.some((row,i) =>
       !row.outside && !records[i+1].fields[map.balance]?.trim());
-    byId("balance-reason").textContent = candidate ? "" :
-      (missing ? "The CSV is missing running balances." :
-        report.eligible === 0 ? "No in-range balance is available." :
-        report.eligible < 2 ? "A single row cannot verify a running balance." :
+    const reason = byId("balance-reason");
+    reason.hidden = !!candidate;
+    reason.textContent = candidate ? "" :
+      (!report.inRange ? "There are no bank transactions in this period. Check your CSV and dates." :
+        missing ? "Your CSV is missing running balances." :
+        report.eligible < 2 ? "One transaction isn’t enough to verify a running balance." :
         "The running balances are inconsistent with the amounts or date order.") +
-      " Enter the posted bank balance and date to compare.";
+      " Enter your bank’s closing balance so Rocketfly III can check it against Firefly III.";
     const hint = byId("date-advice");
     if (!candidate && map.balance != null && !hint.hidden && !byId("apply-date").hidden) {
       byId("preview-heading").after(hint);
@@ -501,12 +503,12 @@ function updatePreview() {
     const targetDate = byId("balance-date");
     targetDate.min = report.evidenceEnd || start.value;
     targetDate.max = end.value;
-    byId("closing-label").textContent = "Posted bank balance (" + currency + ")";
+    byId("closing-label").textContent = "Closing bank balance (" + currency + ")";
     byId("reset-target").hidden = !candidate;
-    byId("target-edit").querySelector("summary").textContent = candidate ? "Change target balance" : "Enter a posted balance";
+    byId("target-edit").querySelector("summary").textContent = candidate ? "Change closing balance" : "Balance details";
     byId("target-edit").open = !candidate;
     byId("closing").value = "";
-    targetDate.value = candidate?.date || report.evidenceEnd || end.value;
+    targetDate.value = candidate?.date || end.value;
     describeTarget();
     const errors = report.rows.filter(r => r.problems.length).length;
     const outside = report.rows.filter(r => r.outside).length;
@@ -562,29 +564,29 @@ function target() {
 const balanceInfo = byId("balance-info");
 byId("balance-help").onclick = () => balanceInfo.showModal();
 byId("close-balance-info").onclick = () => balanceInfo.close();
+const displayDate = new Intl.DateTimeFormat("en-US", {dateStyle:"long", timeZone:"UTC"});
+function formatDate(value) {
+  return displayDate.format(new Date(value + "T00:00:00Z"));
+}
 function describeTarget() {
   const {closing,balanceDate} = target();
   const manual = !!byId("closing").value.trim();
   const input = byId("closing");
   input.required = !report.candidate || balanceDate !== report.candidate.date;
   input.setCustomValidity(closing != null ? "" : manual
-    ? "Use 2066.25, -2066.25 or 0.00. Group thousands as 2,066.25. Use up to 34 whole digits and 8 decimal places."
-    : "Enter the bank’s posted balance for this date, including zero if applicable.");
-  let scope = byId("effective-audit-scope");
-  if (!scope) {
-    scope = document.createElement("p");
-    scope.id = "effective-audit-scope";
-    byId("target-summary").after(scope);
-  }
-  scope.textContent = "Transaction review: " + start.value + " through " + end.value + "." +
-    (report.rows.some(row => row.problems.length) ? " Correct CSV errors before comparing." :
-      report.inRange ? "" : " No bank activity in this period. Check the file and enter a posted balance.");
-  byId("target-summary").textContent = closing == null
-    ? manual ? "Check the balance format below." : "A posted balance is required for this date."
-    : account.selectedOptions[0].dataset.currency + " " + closing + " on " + balanceDate +
+    ? "Check the amount. Select ? for examples."
+    : "Enter your closing bank balance, including zero if applicable.");
+  byId("effective-audit-scope").textContent =
+    "Transaction period: " + formatDate(start.value) + " – " + formatDate(end.value) +
+    (report.rows.some(row => row.problems.length) ? ". Correct CSV errors before comparing." : "");
+  const summary = byId("target-summary");
+  summary.textContent = closing == null
+    ? manual ? "Check the amount. Select ? for examples." : ""
+    : !balanceDate ? "Choose a balance date."
+    : account.selectedOptions[0].dataset.currency + " " + closing + " on " + formatDate(balanceDate) +
       (manual ? " · Entered manually." : " · From your bank CSV.") +
-      " Rocketfly III will check Firefly against this balance." +
       (balanceDate < end.value ? " Later transactions are reviewed but balances after this date remain unverified." : "");
+  summary.hidden = !summary.textContent;
 }
 byId("reset-target").onclick = () => {
   byId("closing").value = "";
@@ -614,7 +616,7 @@ byId("compare").addEventListener("submit", async event => {
   const checkpoint = target();
   const effectiveEnd = checkpoint.balanceDate;
   if (checkpoint.closing == null || !validCutoff(effectiveEnd, report.evidenceEnd, end.value, start.value)) {
-    message.textContent = "Enter a posted balance within the selected period, dated on or after any included transactions.";
+    message.textContent = "Enter a closing bank balance within the selected period, dated on or after any included transactions.";
     return;
   }
   // Review the full statement period, even when the last posted balance is earlier.

@@ -96,19 +96,21 @@
             <dialog id="balance-info" aria-labelledby="balance-title">
               <h3 id="balance-title">Why am I being asked this?</h3>
               <p>Deposits minus withdrawals tell us the net activity. The same activity can leave different balances depending on where you started.</p>
-              <p>Your bank’s posted closing balance gives us an independent check. Subtracting net activity from it gives the implied opening balance, so we can check both ends against Firefly III.</p>
-              <p>Use the posted balance at the end of the selected day. Exclude pending transactions and confirm your CSV includes all posted activity for the period.</p>
+              <p>Your bank’s closing balance gives us an independent check. Subtracting net activity from it gives the implied opening balance, so we can check both ends against Firefly III.</p>
+              <p>Check that your CSV includes all transactions posted through the selected date. Exclude pending transactions.</p>
+              <p>Enter an amount such as 2,066.25, -2066.25 or 0.00. Commas are optional. Use a decimal point and up to 34 whole digits and 8 decimal places.</p>
               <button type="button" id="close-balance-info" autofocus>Close</button>
             </dialog>
             <p id="balance-reason"></p>
-            <p id="target-summary"></p>
+            <p id="effective-audit-scope"></p>
+            <p id="target-summary" hidden></p>
             <details id="target-edit">
-              <summary>Change target balance</summary>
-              <label>Balance date <input id="balance-date" type="date" required></label>
-              <label><span id="closing-label">Posted bank balance</span>
+              <summary>Change closing balance</summary>
+              <label>Balance as of <input id="balance-date" type="date" required></label>
+              <label><span id="closing-label">Closing bank balance</span>
                 <input id="closing" type="text" aria-describedby="closing-help">
               </label>
-              <small id="closing-help">Enter 2066.25, -2066.25 or 0.00. Optional thousands commas (2,066.25) are accepted. Use a decimal point and up to 8 decimal places. Use the bank’s posted balance for this date, excluding pending transactions. Include all transactions through that date in your CSV.</small>
+              <small id="closing-help">Enter the balance shown by your bank at the end of the selected day, excluding pending transactions.</small>
               <button id="reset-target" type="button">Use CSV balance</button>
             </details>
           </section>

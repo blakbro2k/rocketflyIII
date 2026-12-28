@@ -163,7 +163,11 @@ test('#115 balance evidence, help and mapped posting dates', async ({page}) => {
       await page.getByRole('button',{name:'Compare with Firefly',exact:true}).click();
       await expect(page.locator('#closing')).toHaveAttribute('required','');
       expect(await page.locator('#closing').evaluate(el=>el.checkValidity())).toBe(false);
-      await expect(page.locator('#target-summary')).toContainText('A posted balance is required');
+      await expect(page.locator('#target-summary')).toBeHidden();
+      await expect(page.getByLabel('Balance as of')).toHaveValue('2025-01-31');
+      await expect(page.getByLabel('Closing bank balance (USD)')).toBeVisible();
+      await expect(page.locator('#closing-help')).toContainText('excluding pending transactions');
+      await expect(page.locator('#effective-audit-scope')).toHaveText('Transaction period: January 1, 2025 – January 31, 2025');
       await expect(page.locator('#verification')).toBeHidden();
     } else {
       await expect(page.locator('#balance-reason')).toHaveText('');
@@ -174,6 +178,7 @@ test('#115 balance evidence, help and mapped posting dates', async ({page}) => {
   }
   await page.getByRole('button',{name:'Why am I being asked this?'}).click();
   await expect(page.getByRole('dialog',{name:'Why am I being asked this?'})).toBeVisible();
+  await expect(page.locator('#balance-info')).toContainText('8 decimal places');
   await expect(page.locator('#close-balance-info')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.locator('#balance-info')).not.toBeVisible();
@@ -182,7 +187,7 @@ test('#115 balance evidence, help and mapped posting dates', async ({page}) => {
   await expect(page.locator('#balance-date')).toHaveAttribute('min','2025-01-15');
   await page.fill('#closing','-95.25');
   await page.fill('#balance-date','2025-01-20');
-  await expect(page.locator('#target-summary')).toContainText('-95.25 on 2025-01-20');
+  await expect(page.locator('#target-summary')).toContainText('-95.25 on January 20, 2025');
   const result = await compare(page);
   expect(result.payload.rows[0].date).toBe('2025-01-15');
   expect(result.payload.end).toBe('2025-01-20');
