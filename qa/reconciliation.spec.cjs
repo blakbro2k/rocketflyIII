@@ -153,7 +153,7 @@ test('#115 balance evidence, help and mapped posting dates', async ({page}) => {
   test.setTimeout(60000);
   await login(page,credentials.username);
   for (const [csv,reason] of [
-    ['Date,Description,Amount\n2025-01-15,Shop,-5','missing running balances'],
+    ['Date,Description,Amount\n2025-01-15,Shop,-5','Your CSV is missing running balances.'],
     ['Date,Description,Amount,Balance\n2025-01-15,Shop,-5,95\n2025-01-16,Shop,-5,80','inconsistent'],
     ['Date,Description,Amount,Balance\n2025-01-15,Shop,-5,95\n2025-01-16,Shop,-5,90','']
   ]) {
@@ -177,16 +177,24 @@ test('#115 balance evidence, help and mapped posting dates', async ({page}) => {
     }
   }
   const help = page.getByRole('button',{name:'Why am I being asked this?'});
-  await expect(help).toHaveText('Why am I being asked this?');
+  await expect(help).toHaveAttribute('title','Why am I being asked this?');
+  await expect(help.locator('svg')).toBeVisible();
+  await expect(help).toHaveText('');
   await help.click();
   await expect(page.getByRole('dialog',{name:'Why am I being asked this?'})).toBeVisible();
-  await expect(page.locator('#balance-info')).toContainText('calculate your opening balance');
-  await expect(page.locator('#balance-info')).toContainText('compares both balances with Firefly III');
-  await expect(page.locator('#balance-info')).toContainText('8 decimal places');
   await expect(page.locator('#close-balance-info')).toBeFocused();
+  await expect(page.locator('#balance-info')).toContainText('uses your bank’s closing balance to check its calculation');
+  const format = page.locator('#balance-info details p');
+  await expect(format).toBeHidden();
+  await page.locator('#balance-info summary').click();
+  await expect(format).toBeVisible();
+  await expect(format).toContainText('8 decimal places');
   await page.keyboard.press('Escape');
   await expect(page.locator('#balance-info')).not.toBeVisible();
   await expect(page.locator('#balance-help')).toBeFocused();
+  await help.press('Enter');
+  await expect(page.locator('#balance-info')).toBeVisible();
+  await page.locator('#close-balance-info').click();
   await previewStatement(page,'101','Date,Posting date,Description,Amount\n2025-01-10,2025-01-15,Shop,-5');
   await expect(page.locator('#balance-date')).toHaveAttribute('min','2025-01-15');
   await page.fill('#closing','-95.25');

@@ -187,9 +187,24 @@
 }
 #target-balance p, #export-panel p { margin-block: .5rem; }
 #target-balance summary, #export-panel summary, #verification summary { cursor: pointer; padding-block: .6rem; }
+#target-balance #balance-help {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+  cursor: pointer;
+}
+#balance-help:hover svg { transform: scale(1.1); }
+#balance-help:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
 #balance-info { box-sizing: border-box; width: min(30rem, 92vw); max-height: 85vh; overflow: auto; }
 #balance-info h3 { margin-top: 0; }
-#balance-info h4 { margin-bottom: 0; }
+
 #target-balance input { max-width: 100%; }
 #guide-steps [aria-current] { color: #493285; font-weight: 700; }
 #export-panel button { margin-block: .35rem; }

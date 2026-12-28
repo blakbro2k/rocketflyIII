@@ -491,7 +491,7 @@ function updatePreview() {
         missing ? "Your CSV is missing running balances." :
         report.eligible < 2 ? "One transaction isn’t enough to verify a running balance." :
         "The running balances are inconsistent with the amounts or date order.") +
-      " Enter your bank’s closing balance so Rocketfly III can check it against Firefly III.";
+      " Enter the closing balance from your bank.";
     const hint = byId("date-advice");
     if (!candidate && map.balance != null && !hint.hidden && !byId("apply-date").hidden) {
       byId("preview-heading").after(hint);
@@ -574,14 +574,14 @@ function describeTarget() {
   const input = byId("closing");
   input.required = !report.candidate || balanceDate !== report.candidate.date;
   input.setCustomValidity(closing != null ? "" : manual
-    ? "Check the amount. See “Why am I being asked this?” for examples."
+    ? "Check the amount. Select the question mark for examples."
     : "Enter your closing bank balance, including zero if applicable.");
   byId("effective-audit-scope").textContent =
     "Transaction period: " + formatDate(start.value) + " – " + formatDate(end.value) +
     (report.rows.some(row => row.problems.length) ? ". Correct CSV errors before comparing." : "");
   const summary = byId("target-summary");
   summary.textContent = closing == null
-    ? manual ? "Check the amount. See “Why am I being asked this?” for examples." : ""
+    ? manual ? "Check the amount. Select the question mark for examples." : ""
     : !balanceDate ? "Choose a balance date."
     : account.selectedOptions[0].dataset.currency + " " + closing + " on " + formatDate(balanceDate) +
       (manual ? " · Entered manually." : " · From your bank CSV.") +
