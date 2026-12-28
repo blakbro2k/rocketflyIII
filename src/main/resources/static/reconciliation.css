@@ -57,10 +57,10 @@
   .audit-group form > button, #mapping button { width: auto; }
 }
 @media (max-width: 43.99rem) {
-  #preview table, #preview tbody { display: block; }
-  #preview thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  #preview tr { display: block; padding: .6rem 0; border-bottom: 1px solid #d5cdf1; }
-  #preview td {
+  :is(#preview, #review-entries) table, :is(#preview, #review-entries) tbody { display: block; }
+  :is(#preview, #review-entries) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :is(#preview, #review-entries) tr { display: block; padding: .6rem 0; border-bottom: 1px solid #d5cdf1; }
+  :is(#preview, #review-entries) td {
     display: grid;
     grid-template-columns: minmax(5rem, 35%) minmax(0, 1fr);
     gap: .5rem;
@@ -68,7 +68,7 @@
     border: 0;
     text-align: left;
   }
-  #preview td::before { content: attr(data-label); color: #515575; font-weight: 600; }
+  :is(#preview, #review-entries) td::before { content: attr(data-label); color: #515575; font-weight: 600; }
 }
 
 #error-key:empty { display: none; }
@@ -145,7 +145,12 @@
 #history-list li { margin-bottom: .75rem; }
 #account-warning { background: #ffed99; color: #171717; padding: .8rem; margin-top: 1rem; border-radius: .4rem; line-height: 1.5; }
 #findings { margin-block: 1rem; overflow-wrap: anywhere; }
-#findings details { padding: .6rem; margin-bottom: .6rem; border: 1px solid #bab6d0; border-radius: .4rem; }
+#audit-view[hidden], #transaction-review[hidden], #ledger-only[hidden], #review-more[hidden] { display: none; }
+#ledger-only { display: inline-block; padding-block: .65rem; font-weight: 600; }
+#review-entries small { display: block; }
+#review-entries table { width: 100%; table-layout: fixed; }
+#review-entries td { white-space: normal; overflow-wrap: anywhere; }
+#transaction-review button { min-height: 44px; }
 #findings p { margin-block: .6rem; }
 .balance-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem .75rem; margin-block: .6rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .balance-grid span:nth-child(-n+4) { font-weight: bold; }

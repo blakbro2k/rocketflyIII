@@ -1,3 +1,4 @@
+import {initReview} from "./transaction-review.js";
 import {mappingSuggestions, permittedAccounts, directory, prepareMappings, mappingReview, mappingProblems} from "./opposing-accounts.js";
 import {setupGuide,targetBalance,validCutoff,openingRange} from "./reconciliation-guide.js";
 import { checkAccount, loadHistory, invalidateHistory, verify } from "./reconciliation-history.js";
@@ -147,6 +148,7 @@ async function resolveTag() {
   return changed;
 }
 byId("audit-name").oninput = () => { if (!tagLocked) { auditTag = ""; queueTagPreview(); } };
+const review = initReview();
 function clearComparison() {
   comparisonVersion++;
   tagRequest++; clearTimeout(tagTimer);
@@ -164,8 +166,7 @@ function clearComparison() {
   byId("comparison-status").textContent = "";
   byId("possible-matches").hidden = true;
   byId("possible-matches").querySelector("ul").replaceChildren();
-  byId("ledger-only").hidden = true;
-  byId("ledger-only").querySelector("ul").replaceChildren();
+  review.clear();
 }
 const labels = {
   date:"Reconciliation date", posted:"Posting date (overrides reconciliation date when present)", description:"Description",
@@ -642,15 +643,6 @@ byId("compare").addEventListener("submit", async event => {
         " rows matched " + account.selectedOptions[0].text + ". Confirm that " + csv.files[0].name +
         " belongs to this account. Check the date range and amount signs before exporting.";
     }
-    const details = byId("ledger-only"), list = details.querySelector("ul");
-    for (const entry of comparison.unmatched) {
-      const item = document.createElement("li");
-      item.textContent = [entry.date, entry.description, entry.currency + " " + entry.amount.replace(/(\.\d\d.*?)0+$/, "$1"), "Firefly #" + entry.journal].join(" · ");
-      list.append(item);
-    }
-    details.querySelector("summary").textContent = "In Firefly only (" + comparison.unmatched.length + ")";
-    details.hidden = !comparison.unmatched.length;
-    details.open = comparison.unmatched.some(entry => entry.date > effectiveEnd);
     const possible = byId("possible-matches"), possibleList = possible.querySelector("ul");
     report.rows.forEach((row,index) => {
       const outcome = comparison.results.get(row.line);
@@ -682,7 +674,7 @@ byId("compare").addEventListener("submit", async event => {
     const selection = prepareExport(bank, params, tolerance, accounts, history);
     // Only the period backed by a posted balance may enter history and account badges.
     void verify(bank, comparison, {start:start.value, end:effectiveEnd, tolerance, currency,
-      ...checkpoint, requestedEnd:end.value}, () => version === comparisonVersion, selection);
+      ...checkpoint, requestedEnd:end.value}, () => version === comparisonVersion, selection, review);
     renderPage();
   } catch (error) {
     if (version === comparisonVersion) message.textContent = "Comparison unavailable. " + error.message;

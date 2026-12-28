@@ -14,7 +14,7 @@
     <div class="heading"><h2 id="settings-title">Settings</h2><button type="button" aria-label="Close settings">Close</button></div>
     <label class="month-picker">Reporting month <input type="month" id="budget-month" required></label>
   </dialog>
-  <main class="audit-page">
+  <main class="audit-page" id="audit-view">
     <a class="overview-button" href="/">← Overview</a>
     <h1>Account Reconciliation</h1>
     <section class="audit-group">
@@ -134,7 +134,7 @@
         <section id="findings" hidden aria-label="Reconciliation findings"></section>
         <p role="status" id="comparison-status"></p>
         <details id="possible-matches" hidden><summary></summary><p>These bank rows may already be in Firefly. Compare each row with the listed Firefly entry to see whether they are the same transaction.</p><ul></ul></details>
-        <details id="ledger-only" hidden><summary>In Firefly only</summary><p>These transactions appear in the selected Firefly account. We found no matching row in this CSV. Check whether they appear on your bank statement.</p><ul></ul></details>
+        <a id="ledger-only" href="#transaction-review" hidden></a>
         <section id="export-panel" hidden>
           <label>Audit short name (1–20 letters, digits or hyphens) <input id="audit-name" maxlength="20" pattern="[A-Za-z0-9-]{1,20}" autocomplete="off"></label>
           <p class="muted">Suggested from the selected account. You can customize it before downloading.</p>
@@ -187,6 +187,14 @@
           <button type="button" id="following">Next</button></div>
       </section>
     </section>
+  </main>
+  <main class="audit-page" id="transaction-review" hidden>
+    <button type="button" id="review-back">← Back to reconciliation</button>
+    <h1 id="review-title" tabindex="-1">Unmatched Firefly transactions</h1>
+    <p id="review-context"></p>
+    <p>Check these entries against your bank statement. Correct any errors in Firefly III or upload an updated CSV, then compare again.</p>
+    <div id="review-entries"></div>
+    <button type="button" id="review-more" hidden>Show more transactions</button>
   </main>
 </body>
 </html>

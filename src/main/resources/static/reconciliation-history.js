@@ -74,7 +74,7 @@ export function balanceDates(start, closing, openingDate) {
     : dates;
 }
 
-export async function verify(bank, comparison, options, current, selection) {
+export async function verify(bank, comparison, options, current, selection, review) {
   const panel = byId("verification");
   panel.hidden = false;
   panel.className = "pending";
@@ -152,6 +152,7 @@ export async function verify(bank, comparison, options, current, selection) {
     byId("comparison-status").textContent = "";
     panel.append(details);
     if (matched) {
+      review.prepare(comparison.unmatched, options, check);
       line(bank.length + " bank transactions matched. Nothing to import.");
       byId("comparison-status").textContent = "";
       if (options.balanceDate < requestedEnd) {
@@ -167,6 +168,7 @@ export async function verify(bank, comparison, options, current, selection) {
     loadHistory();
     try {
       const f = renderFindings(byId("findings"),bank,check,options,selection,comparison);
+      review.prepare(comparison.unmatched, options, check, f?.extra);
       if (!f) return;
       const notify = selection.notify;
       selection.notify = () => { notify?.(); updateProjection(); };
@@ -187,15 +189,16 @@ export async function verify(bank, comparison, options, current, selection) {
       if (f.extra.length) line("Firefly transactions without a CSV match · " + f.extra.length);
       if (check.bankClose == null) line("Transactions only. No bank balance was verified.");
       panel.append(details);
-      // Dated findings exclude later entries. Keep those visible in the full-period list.
-      if (comparison.unmatched.length <= 10 && comparison.unmatched.every(e => e.date <= options.balanceDate))
-        byId("ledger-only").hidden = true;
     } catch {
       byId("findings").hidden = true;
       byId("export-panel").hidden = true;
+      review.prepare(comparison.unmatched, options, check);
       line("Detailed findings unavailable. Review the individual entries below.");
     }
   } catch (error) {
-    if (current()) panel.textContent = verificationError(error);
+    if (current()) {
+      review.prepare(comparison.unmatched, options, {});
+      panel.textContent = verificationError(error);
+    }
   }
 }

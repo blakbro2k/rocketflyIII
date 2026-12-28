@@ -135,7 +135,22 @@ test("#112 review quiet dates and verify only the evidenced period", async ({pag
     expect.soft(Number(result.ledgerOpen)).toBe(month === "01" ? 100 : 92);
     expect.soft(response.request().postDataJSON().end).toBe(period + "-" + cutoff);
     expect.soft(Number(result.bankClose)).toBe(Number(closing));
-    await expect.soft(page.getByText("Ledger debit " + debit, {exact:false}).filter({visible:true}).first()).toBeVisible({timeout:2000});
+    const review = page.getByRole("link", {name:"Review unmatched transactions (1)"});
+    await expect(page.locator("#review-entries")).toBeEmpty();
+    await review.click();
+    await expect(page.locator("#audit-view")).toBeHidden();
+    await expect(page.locator("#review-entries").getByText("Ledger debit " + debit, {exact:false})).toBeVisible();
+    await expect(page.locator("#review-entries")).toContainText("Not found");
+    if (month === "03") {
+      await expect(page.locator("#review-entries")).toContainText("after the closing balance date");
+      await page.goBack();
+    } else {
+      await page.getByRole("button", {name:"Back to reconciliation"}).click();
+    }
+    await expect(review).toBeFocused();
+    await expect(page.locator("#closing")).toHaveValue(closing);
+    await expect(page.locator("#csv")).toHaveValue(/quiet\.csv$/);
+    await expect(page.locator("#verification")).toBeVisible();
     const badges = await (await page.request.get("/api/me/reconciliation/matches")).json();
     if (month === "03") {
       expect(badges).toContainEqual(expect.objectContaining({accountId:"101",start:"2025-03-01",through:"2025-03-24"}));
