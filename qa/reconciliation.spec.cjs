@@ -168,7 +168,7 @@ test('#115 balance evidence, help and mapped posting dates', async ({page}) => {
     } else {
       await expect(page.locator('#balance-reason')).toHaveText('');
       const result = await compare(page);
-      expect(result.payload.closing).toBe('90');
+      expect(result.payload.closing).toBe('90.00');
       expect(result.payload.balanceDate).toBe('2025-01-16');
     }
   }
@@ -219,7 +219,7 @@ test('#115 opening correction counts initial value once and saves only the cutof
   expect(Number(result.body.bankOpen)).toBe(100);
   expect(Number(result.body.ledgerOpen)).toBe(100);
   expect(result.body.outcome).toBe('Reconciled');
-  await expect(page.locator('#verification')).toContainText('balances after 2025-01-20 remain unverified');
+  await expect(page.locator('#verification')).toContainText('Balances after 2025-01-20 remain unverified');
   await expect(page.locator('#history-list')).toContainText('2025-01-02 through 2025-01-20');
   const badges = await (await page.request.get('/api/me/reconciliation/matches')).json();
   expect(badges).toContainEqual({accountId:'102',start:'2025-01-02',through:'2025-01-20',currency:'USD'});

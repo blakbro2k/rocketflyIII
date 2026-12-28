@@ -24,7 +24,7 @@ test('#114 browser files survive partial imports, repeats and stale verification
   for (const name of ['Cafe', 'Shop', 'Bakery']) {
     expenses[name] = (await firefly('accounts','POST',{name:'Browser '+name,type:'expense'})).data.id;
   }
-  for (let i=0;i<2;i++) await firefly('transactions','POST',{transactions:[{
+  for (let i=0;i<2;i++) await firefly('transactions','POST',{error_if_duplicate_hash:false,apply_rules:false,fire_webhooks:false,transactions:[{
     type:'withdrawal',date:'2025-01-03',amount:'2.50',description:'Cafe',
     source_id:asset,destination_id:expenses.Cafe,currency_code:'USD'
   }]});
