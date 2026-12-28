@@ -59,5 +59,7 @@ echo "::add-mask::$SETUP_TOKEN"
 export SETUP_TOKEN
 cd ..
 npm install --no-save --ignore-scripts @playwright/test@1.57.0
+# Keep the pinned Playwright browser/dependency target stable as ubuntu-latest advances.
+export PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64
 npx playwright install --with-deps chromium
 npx playwright test qa/real-import.spec.cjs --workers=1 --reporter=list
