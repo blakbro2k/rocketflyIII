@@ -200,6 +200,22 @@ function resetCsv() {
   mapping.reset();
   syncDateFormat();
 }
+// A denied recheck invalidates the active preview and every download receipt.
+// Restored grants require a reload and a new comparison.
+document.addEventListener("rocketfly:access-denied", () => {
+  revision++;
+  resetCsv();
+  account.replaceChildren();
+  next.disabled = true;
+  upload.hidden = true;
+  openingCheck.hidden = openingWarning.hidden = true;
+  for (const id of ["rows", "history-list", "last-check", "audit-context", "totals", "target-summary", "balance-reason"])
+    byId(id).replaceChildren();
+  byId("history").hidden = true;
+  byId("closing").value = "";
+  status.textContent = "Access changed. Reload the page to check your permissions and start a fresh comparison.";
+});
+
 function syncDateFormat() {
   const custom = byId("format").value === "custom";
   byId("custom-format-row").hidden = !custom;

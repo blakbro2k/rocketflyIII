@@ -34,3 +34,9 @@ services:
       FIREFLY_III_URL: http://firefly:8080
       IMPORT_DIR_ALLOWLIST: /import
     volumes: ["./fixture:/import:ro"]
+  rocketfly:
+    build: ..
+    environment:
+      FIREFLY_BASE_URL: http://firefly:8080
+      FIREFLY_API_TOKEN: ${FIREFLY_III_ACCESS_TOKEN:-unused}
+    ports: ["127.0.0.1:18083:8080"]
