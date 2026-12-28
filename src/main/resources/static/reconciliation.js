@@ -1,6 +1,6 @@
 import {mappingSuggestions, permittedAccounts, directory, prepareMappings, mappingReview, mappingProblems} from "./opposing-accounts.js";
 import {setupGuide,targetBalance,validCutoff,openingRange} from "./reconciliation-guide.js";
-import { checkAccount, loadHistory, verify } from "./reconciliation-history.js";
+import { checkAccount, loadHistory, invalidateHistory, verify } from "./reconciliation-history.js";
 import { recommendDate, closingCandidate, parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
 import { importStage, importFiles, batchScope, resumeBatch, recordDownload } from "./reconciliation-export.js";
 import { reconcile } from "./reconcile-ledger.js";
@@ -204,6 +204,7 @@ function resetCsv() {
 // Restored grants require a reload and a new comparison.
 document.addEventListener("rocketfly:access-denied", () => {
   revision++;
+  invalidateHistory();
   resetCsv();
   account.replaceChildren();
   next.disabled = true;

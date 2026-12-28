@@ -8,6 +8,13 @@ const endpoint = id => "/api/accounts/" + encodeURIComponent(id) + "/reconciliat
 const money = value => value == null ? "Unavailable" : String(value).replace(/(\.\d\d.*?)0+$/, "$1");
 let request = 0;
 
+export function invalidateHistory() {
+  request++;
+  byId("last-check").textContent = "";
+  byId("history-list").replaceChildren();
+  byId("history").hidden = true;
+}
+
 export async function loadHistory() {
   const id = byId("account").value, version = ++request;
   const title = byId("last-check"), list = byId("history-list");

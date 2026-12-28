@@ -95,16 +95,23 @@ test('#114 browser files survive partial imports, repeats and stale verification
   await page.locator('#verified-rows input').check();
   await page.selectOption('#mapping-review [data-line="5"] select',expenses.Cafe);
   await importDownloads(true,['Cafe'],77.5);
-  const successful = await compare(page);
-  expect(successful.body.outcome).toBe('Reconciled');
   const history = `/api/accounts/${asset}/reconciliation/history`;
-  // Two independent sessions submit the same verified evidence concurrently.
+  // Race the first completion from independent sessions, before the browser saves it.
   const second = await page.context().browser().newContext({baseURL:'http://127.0.0.1:18083'});
+  let successful;
   try {
     const secondPage = await second.newPage();
     await login(secondPage, credentials);
-    const results = await Promise.all([page.request,second.request].map(api=>mutate(api,history,'POST',successful.payload)));
-    for (const response of results) expect((await response.json()).outcome).toBe('Reconciled');
+    await page.route('**/reconciliation/history',async route => {
+      if (route.request().method() !== 'POST') return route.continue();
+      const evidence = route.request().postDataJSON();
+      const results = await Promise.all([page.request,second.request].map(api=>mutate(api,history,'POST',evidence)));
+      for (const response of results) expect((await response.json()).outcome).toBe('Reconciled');
+      await route.continue();
+    });
+    successful = await compare(page);
+    expect(successful.body.outcome).toBe('Reconciled');
+    await page.unroute('**/reconciliation/history');
   } finally { await second.close(); }
   expect((await (await page.request.get(history)).json()).recent).toHaveLength(1);
   // Deleting a matched journal invalidates previously successful evidence.
