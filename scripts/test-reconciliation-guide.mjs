@@ -109,3 +109,14 @@ test("An unchanged comparison resumes the missing file or verification without c
   assert.equal(el("guide-verify").hidden,true);
   assert.equal(el("standard-review").hidden,false);
 });
+
+test("#112 a quiet period needs a posted balance within the selected dates", () => {
+  const start = "2025-01-01", end = "2025-01-31";
+  assert.equal(targetBalance(null, "", end).closing, null);
+  assert.equal(targetBalance(null, "0", end).closing, "0");
+  assert.equal(validCutoff(end, undefined, end, start), true);
+  assert.equal(validCutoff(start, undefined, end, start), true);
+  assert.equal(validCutoff("2024-12-31", undefined, end, start), false);
+  assert.equal(validCutoff("2025-02-01", undefined, end, start), false);
+  assert.equal(validCutoff("2025-01-14", "2025-01-15", end, start), false);
+});

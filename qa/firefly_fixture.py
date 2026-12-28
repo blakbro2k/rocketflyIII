@@ -13,13 +13,22 @@ class Handler(BaseHTTPRequestHandler):
             "opening_balance_date": "2024-12-31", "opening_balance": "100",
             "current_balance_date": query.get("date", ["2025-01-31"])[0],
             "current_balance": "100"}}
+        dates = ["2025-01-04", "2025-03-29"]
+        snapshot = checking["attributes"]
+        snapshot["current_balance"] = str(100 - 8 * sum(d <= snapshot["current_balance_date"] for d in dates))
         shop = {"id": "202", "attributes": {"name": "Shop", "type": "expense"}}
         if url.path == "/api/v1/accounts/101":
             data = checking
         elif url.path == "/api/v1/accounts":
             data = [a for a in [checking, shop] if query.get("type", ["all"])[0]
                     in ("all", a["attributes"]["type"])]
-        elif url.path in ("/api/v1/tags", "/api/v1/accounts/101/transactions"):
+        elif url.path == "/api/v1/accounts/101/transactions":
+            data = [{"id": str(i), "attributes": {"transactions": [{
+                "transaction_journal_id": str(i), "source_id": "101", "destination_id": "202",
+                "currency_code": "USD", "type": "withdrawal", "amount": "8.00",
+                "date": date, "description": "Ledger debit " + date
+            }]}} for i, date in enumerate(dates, 1) if query["start"][0] <= date <= query["end"][0]]
+        elif url.path == "/api/v1/tags":
             data = []
         else:
             return self.send_error(404)

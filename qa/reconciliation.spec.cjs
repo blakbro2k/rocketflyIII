@@ -89,3 +89,52 @@ test("a restricted profile cannot retrieve the audit directly", async ({page, br
     await viewer.close();
   }
 });
+
+test("#112 review quiet dates and verify only the evidenced period", async ({page}) => {
+  test.setTimeout(45000);
+  await login(page, credentials.username);
+  for (const [month, row, cutoff, closing, debit] of [
+    ["01", "2025-01-15,Shop,-5", "31", "95", "2025-01-04"],
+    ["01", "2025-02-01,Outside,-5", "31", "0", "2025-01-04"],
+    ["03", "2025-04-01,Outside,-5", "24", "92", "2025-03-29"]
+  ]) {
+    const period = "2025-" + month;
+    await page.goto("/reconciliation.html?month=" + period);
+    await page.selectOption("#account", "101");
+    await page.click("#continue");
+    await page.setInputFiles("#csv", {
+      name:"quiet.csv", mimeType:"text/csv", buffer:Buffer.from("Date,Description,Amount\n" + row)
+    });
+    await page.selectOption("#format", "YMD");
+    await page.getByRole("button", {name:"Preview transactions"}).click();
+    await page.fill("#balance-date", period + "-" + cutoff);
+    await page.fill("#closing", closing);
+    const requested = page.waitForRequest(r => r.url().includes("/ledger?"), {timeout:3000}).catch(() => null);
+    const verified = page.waitForResponse(r => r.url().endsWith("/history") && r.request().method() === "POST",
+      {timeout:4000}).catch(() => null);
+    await page.getByRole("button", {name:"Compare with Firefly"}).click();
+    const request = await requested;
+    expect.soft(request, row).toBeTruthy();
+    if (!request) continue;
+    const query = new URL(request.url()).searchParams;
+    expect.soft(query.get("start")).toBe(period + "-01");
+    expect.soft(query.get("end")).toBe(period + "-31");
+    const response = await verified;
+    expect.soft(response?.status()).toBe(200);
+    if (!response?.ok()) continue;
+    const result = await response.json();
+    expect.soft(response.request().postDataJSON().start).toBe(period + "-01");
+    expect.soft(Number(result.ledgerOpen)).toBe(month === "01" ? 100 : 92);
+    expect.soft(response.request().postDataJSON().end).toBe(period + "-" + cutoff);
+    expect.soft(Number(result.bankClose)).toBe(Number(closing));
+    await expect.soft(page.getByText("Ledger debit " + debit, {exact:false}).filter({visible:true}).first()).toBeVisible({timeout:2000});
+    const badges = await (await page.request.get("/api/me/reconciliation/matches")).json();
+    if (month === "03") {
+      expect(badges).toContainEqual(expect.objectContaining({accountId:"101",start:"2025-03-01",through:"2025-03-24"}));
+      await expect(page.locator("#verification")).toContainText("2025-03-24");
+      await expect(page.locator("#history-list")).toContainText("2025-03-01 through 2025-03-24");
+    } else {
+      expect(badges).toEqual([]);
+    }
+  }
+});
