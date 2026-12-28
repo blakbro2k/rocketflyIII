@@ -9,7 +9,15 @@ test.beforeAll(async ({ request }) => {
     headers: { [csrf.header]: csrf.token },
     data: { ...credentials, token: process.env.SETUP_TOKEN }
   });
-  expect(setup.ok()).toBeTruthy();
+  if (!setup.ok()) {
+    // Playwright restarts its worker after a failure; the disposable app stays initialized.
+    expect(setup.status()).toBe(403);
+    const token = await (await request.get('/api/csrf')).json();
+    await request.post('/login',{form:{...credentials,[token.parameter]:token.token}});
+    const me = await request.get('/api/me');
+    expect(me.ok()).toBeTruthy();
+    expect((await me.json()).username).toBe(credentials.username);
+  }
 });
 
 async function login(page, username) {
@@ -153,7 +161,9 @@ test('#115 balance evidence, help and mapped posting dates', async ({page}) => {
     if (reason) {
       await expect(page.locator('#balance-reason')).toContainText(reason);
       await page.getByRole('button',{name:'Compare with Firefly',exact:true}).click();
-      await expect(page.locator('#comparison-status')).toContainText('Enter a posted balance');
+      await expect(page.locator('#closing')).toHaveAttribute('required','');
+      expect(await page.locator('#closing').evaluate(el=>el.checkValidity())).toBe(false);
+      await expect(page.locator('#target-summary')).toContainText('A posted balance is required');
       await expect(page.locator('#verification')).toBeHidden();
     } else {
       await expect(page.locator('#balance-reason')).toHaveText('');
