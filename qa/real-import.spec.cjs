@@ -30,6 +30,16 @@ test('#114 browser files survive partial imports, repeats and stale verification
   }]});
   await mutate(request, '/api/setup', 'POST', {...credentials,token:process.env.SETUP_TOKEN});
   await login(page, credentials);
+  // Exercise Firefly's actual opening journal type and prior-day snapshot.
+  const partial = await (await mutate(page.request, '/api/accounts/'+asset+'/reconciliation/history','POST',{
+    start:'2024-12-31',end:'2025-01-02',balanceDate:'2025-01-02',currency:'USD',tolerance:0,closing:'97',
+    rows:[{date:'2025-01-02',description:'',amount:'-10',possible:false}]
+  })).json();
+  expect(partial.initialIncluded).toBe(true);
+  expect(Number(partial.ledgerOpen)).toBe(100);
+  expect(Number(partial.ledgerClose)).toBe(100);
+  expect(partial.additional).toBe(0);
+  expect(partial.outcome).toBe('Unreconciled');
   const csv = 'Date,Description,Amount\n2025-01-02,Shop,-10\n2025-01-03,Cafe,-2.5\n2025-01-03,Cafe,-2.5\n2025-01-03,Cafe,-2.5\n2025-01-05,Bakery,-5';
   await previewStatement(page, asset, csv);
   await page.fill('#closing','77.5');
