@@ -142,7 +142,8 @@ test("#112 review quiet dates and verify only the evidenced period", async ({pag
     await expect(explanation).toBeVisible();
     await expect(help).toHaveAttribute('aria-expanded','true');
     if (month === "03") await expect(explanation).toContainText("closing balances match");
-    else await expect(explanation).toContainText("below your bank balance");
+    else if (closing === "0") await expect(explanation).toContainText("92.00 above your bank balance");
+    else await expect(explanation).toContainText("8.00 below your bank balance");
     await help.click();
     await expect(explanation).toBeHidden();
     await expect(page.locator("#review-steps")).toContainText("Next steps");
