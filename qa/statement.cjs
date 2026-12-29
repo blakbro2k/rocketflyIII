@@ -6,7 +6,7 @@ module.exports = credentials => {
   test('#119 Utilities rejects reversed dates and clears stale statement results', async ({page}) => {
     await login(page,credentials);
     await page.goto('/');
-    await page.click('#reconciliation-link');
+    await page.click('#reconciliation-link a');
     await page.selectOption('#account','101');
     await page.fill('#start','2025-01-31');
     await page.fill('#end','2025-01-01');
