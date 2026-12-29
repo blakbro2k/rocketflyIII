@@ -23,7 +23,11 @@ class Handler(BaseHTTPRequestHandler):
             data = {"id":"102", "attributes": {**checking["attributes"], "name":"Opening Checking",
                 "current_balance":"100" if query.get("date", ["2025-01-31"])[0] >= "2025-01-01" else "0", "opening_balance":"100", "opening_balance_date":"2025-01-01"}}
         elif url.path == "/api/v1/accounts/102/transactions":
-            data = []
+            data = [{"id": "30", "attributes": {"transactions": [{
+                "transaction_journal_id": "30", "source_id": "999", "destination_id": "102",
+                "currency_code": "USD", "type": "opening balance", "amount": "100.00",
+                "date": "2025-01-01", "description": "Synthetic initial balance"
+            }]}}] if query["start"][0] <= "2025-01-01" <= query["end"][0] else []
         elif url.path == "/api/v1/accounts/101":
             data = checking
         elif url.path == "/api/v1/accounts":
