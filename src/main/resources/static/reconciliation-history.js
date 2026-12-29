@@ -1,10 +1,11 @@
+import { formatAmount } from "./currency.js";
 import {amount, displayMoney} from "./bank-csv.js";
 import {renderFindings} from "./reconciliation-findings.js";
 import { api } from "./access-ui.js";
 
 const byId = id => document.getElementById(id);
 const endpoint = id => "/api/accounts/" + encodeURIComponent(id) + "/reconciliation/history";
-const money = value => value == null ? "Unavailable" : String(value).replace(/(\.\d\d.*?)0+$/, "$1");
+const money = (value, code) => value == null ? "Unavailable" : formatAmount(value, code);
 let request = 0;
 
 export function invalidateHistory() {
@@ -32,7 +33,7 @@ export async function loadHistory() {
       const missing = run.bankRows - run.matched - run.possible;
       li.textContent = [run.outcome, period(run), run.matched + "/" + run.bankRows + " matched",
         missing + " missing", run.possible + " possible", run.additional + " unconfirmed Firefly entries",
-        run.balanceDate + " · " + run.currency + " closing balances · Bank " + money(run.bankClose) + " · Firefly " + money(run.ledgerClose)].join(" · ");
+        run.balanceDate + " · " + run.currency + " closing balances · Bank " + money(run.bankClose, run.currency) + " · Firefly " + money(run.ledgerClose, run.currency)].join(" · ");
       list.append(li);
     }
     byId("history").hidden = !recent.length;
@@ -88,15 +89,17 @@ export function bindHelp(button, content) {
   };
 }
 
-function nextSteps(guidance, later) {
+function nextSteps(guidance, later, currency) {
+  const render = text => text.replace(/\{(closingDifference|openingDifference)\}/g,
+    (_, key) => money(guidance[key], currency));
   const steps = byId("review-steps");
   const actions = byId("review-actions");
   const messages = [...(guidance?.actions || [])];
   if (later) messages.push("Check later Firefly entries against a statement covering the rest of the period.");
-  byId("review-evidence").textContent = guidance?.outcome || "";
+  byId("review-evidence").textContent = render(guidance?.outcome || "");
   actions.replaceChildren(...messages.map(message => {
     const p = document.createElement("p");
-    p.textContent = message;
+    p.textContent = render(message);
     return p;
   }));
   byId("review-resolution").textContent = guidance?.expectedResolution || "";
@@ -135,8 +138,8 @@ export async function verify(bank, comparison, options, current, selection, revi
     const balances = document.createElement("div");
     balances.className = "balance-grid";
     for (const text of ["Balance", "Bank", "Current Firefly", "Proposed Firefly",
-      "Opening", check.bankOpen == null ? "Unavailable" : money(check.bankOpen) + " (calculated)", money(check.ledgerOpen), "",
-      "Closing", money(check.bankClose), money(check.ledgerClose), ""]) {
+      "Opening", check.bankOpen == null ? "Unavailable" : money(check.bankOpen, options.currency) + " (calculated)", money(check.ledgerOpen, options.currency), "",
+      "Closing", money(check.bankClose, options.currency), money(check.ledgerClose, options.currency), ""]) {
       const cell = document.createElement("span");
       cell.textContent = text;
       cell.style.overflowWrap = "anywhere";
@@ -168,6 +171,7 @@ export async function verify(bank, comparison, options, current, selection, revi
     const openingNote = document.createElement("small");
     const units = value => amount(String(value).replace(/(\.\d{8})0+$/, "$1"));
     const later = comparison.unmatched.some(entry => entry.date > options.balanceDate);
+    const shown = n => formatAmount(displayMoney(n), options.currency);
     function updateProjection() {
       const open = check.bankOpen == null ? null : units(check.bankOpen);
       const currentOpen = check.ledgerOpen == null ? null : units(check.ledgerOpen);
@@ -175,21 +179,20 @@ export async function verify(bank, comparison, options, current, selection, revi
       const correction = open == null || currentOpen == null ? null : open - currentOpen;
       const close = check.ledgerClose == null ? null : units(check.ledgerClose) + net + (correction ?? 0n);
       const gap = close == null || check.bankClose == null ? null : units(check.bankClose) - close;
-      balances.children[7].textContent = open == null ? "Unavailable" : displayMoney(open);
-      balances.children[11].textContent = close == null ? "Unavailable" : displayMoney(close);
-      adjustment.value.textContent = options.currency + " " + displayMoney(net);
+      balances.children[7].textContent = open == null ? "Unavailable" : shown(open);
+      balances.children[11].textContent = close == null ? "Unavailable" : shown(close);
+      adjustment.value.textContent = shown(net);
       adjustment.row.title = "Selected transactions through the closing balance date";
-      discrepancy.value.textContent = gap == null ? "Unavailable" : options.currency + " " + displayMoney(gap);
+      discrepancy.value.textContent = gap == null ? "Unavailable" : shown(gap);
       discrepancy.row.className = "balance-metric" + (gap == null ? "" : gap === 0n ? " balance-gap-zero" : " balance-gap-nonzero");
       const assumption = correction ? "selected imports and the suggested opening balance correction" : "selected imports";
       explanation.textContent = gap == null
         ? "Both closing balances are needed to calculate the difference."
         : gap === 0n
           ? "The projected closing balances match. A zero difference alone doesn’t confirm that all transactions match."
-          : "After " + assumption + ", Firefly III would still be " + options.currency + " " +
-            displayMoney(gap < 0n ? -gap : gap) + (gap > 0n ? " below" : " above") +
+          : "After " + assumption + ", Firefly III would still be " + shown(gap < 0n ? -gap : gap) + (gap > 0n ? " below" : " above") +
             " your bank balance on " + options.balanceDate + ".";
-      openingNote.textContent = correction ? "Projection assumes a manual opening balance correction of " + options.currency + " " + displayMoney(correction) + ". No opening balance change is included in the export." : "";
+      openingNote.textContent = correction ? "Projection assumes a manual opening balance correction of " + shown(correction) + ". No opening balance change is included in the export." : "";
     }
     updateProjection();
     details.append(balances, date, adjustment.row, discrepancy.row, explanation, openingNote);
@@ -222,10 +225,10 @@ export async function verify(bank, comparison, options, current, selection, revi
       const guidance = check.guidance;
       panel.className = guidance.severity === "error" ? "discrepancy" : "pending";
       title.textContent = check.difference != null && units(check.difference) !== 0n
-        ? "Firefly III is " + options.currency + " " + displayMoney(units(check.difference.replace(/^-/, ""))) +
+        ? "Firefly III is " + shown(units(check.difference.replace(/^-/, ""))) +
           (check.difference.startsWith("-") ? " above" : " below") + " your bank balance on " + options.balanceDate + "."
         : "Review required";
-      nextSteps(guidance, later);
+      nextSteps(guidance, later, options.currency);
       panel.append(details);
     } catch {
       byId("findings").hidden = true;

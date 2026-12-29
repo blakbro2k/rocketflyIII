@@ -29,6 +29,10 @@ Firefly III is a transaction-based system of record. Rocketfly III makes that in
 | Profiles and roles | Give each household member their own local login. Control access to accounts and budgets using local role grants, with subscription and utility access scoped to those grants. |
 | Display and settings | Select a reporting month, choose currency codes or symbols, and check the running application version from Settings. |
 
+### Currency display
+
+Currency symbols and decimal places come from Firefly III. Choose codes or symbols in Display settings. Refresh after five minutes to pick up changes. If definitions are unavailable, Rocketfly III shows a warning and falls back to currency codes and the available precision. Legacy symbol overrides are ignored. Display rounding never changes import files.
+
 ### Transfer Detection
 
 Open **Utilities → Transfer Detection**, choose a date range of up to 366 days and search. Rocketfly III compares authorized asset and liability accounts for equal absolute amounts and currency within a two-day posting window.

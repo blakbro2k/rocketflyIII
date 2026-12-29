@@ -1,4 +1,4 @@
-import { currencyLabel } from "./currency.js";
+import { currencyLabel, formatAmount } from "./currency.js";
 import { currentMonth, money } from "./budget-chart.js";
 
 export function renderProgress(container, totals, transactions, month) {
@@ -25,9 +25,6 @@ export function renderProgress(container, totals, transactions, month) {
   const step = [1, 2, 2.5, 5, 10].find(n => n * magnitude >= maximum / 4) * magnitude;
   const intervals = Math.ceil(maximum / step);
   const ceiling = intervals * step;
-  const formatter = new Intl.NumberFormat(undefined, {
-    notation: ceiling >= 100000 ? "compact" : "standard", maximumSignificantDigits: 4
-  });
   const x = day => 64 + (day - 1) / (days - 1) * 382;
   const y = amount => 144 - amount / ceiling * 132;
 
@@ -42,7 +39,7 @@ export function renderProgress(container, totals, transactions, month) {
     const amount = i * step;
     const height = y(amount);
     element("line", { x1: 59, x2: x(days), y1: height, y2: height });
-    element("text", { x: 54, y: height + 4, "text-anchor": "end" }, formatter.format(amount));
+    element("text", { x: 54, y: height + 4, "text-anchor": "end" }, formatAmount(amount, totals.currency, {numberOnly:true}));
   }
   element("line", { x1: x(1), x2: x(1), y1: y(ceiling), y2: y(0) });
   for (let day = 1; day <= days; day++) {

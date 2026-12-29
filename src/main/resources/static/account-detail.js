@@ -1,3 +1,4 @@
+import { formatAmount } from "./currency.js";
 import { monthPicker } from "./settings.js";
 import { currentMonth, money } from "./budget-chart.js";
 
@@ -37,7 +38,7 @@ function drawBalance(account) {
     const value = min + i * (max - min) / 4;
     mark("line", { x1: 104, x2: 735, y1: y(value), y2: y(value), stroke: "#d7dfd8" });
     mark("text", { x: 98, y: y(value) + 4, "text-anchor": "end" },
-      value.toLocaleString(undefined, { maximumFractionDigits: 2 }));
+      formatAmount(value, account.currency, {numberOnly:true}));
   }
   mark("polyline", { points: values.map((value, i) => x(i + 1) + "," + y(value)).join(" "),
     fill: "none", stroke: colors[0], "stroke-width": 2.5 });

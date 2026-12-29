@@ -1,3 +1,4 @@
+import { formatAmount } from "./currency.js";
 import {amount, displayMoney} from "./bank-csv.js";
 import {reconcile} from "./reconcile-ledger.js";
 
@@ -82,7 +83,7 @@ export function renderFindings(root,bank,check,options,selection,comparison) {
   root.hidden = check.outcome === "Reconciled";
   if (root.hidden) return;
   const f = investigate(bank,check,options);
-  const money = n => options.currency + " " + displayMoney(n);
+  const money = n => formatAmount(displayMoney(n), options.currency);
   const note = text => add(root,"p",text);
   const button = (parent,label,action) => {
     const b = add(parent,"button",label);
@@ -162,7 +163,7 @@ function transaction(parent,e,check) {
 }
 
 export function renderReviewEntry(root, {entry,related}, options, check) {
-  const money = n => options.currency + " " + displayMoney(n);
+  const money = n => formatAmount(displayMoney(n), options.currency);
   function comparisonTable(box,entry,related) {
     const table = add(box,"table","");
     const head = add(add(table,"thead",""),"tr","");

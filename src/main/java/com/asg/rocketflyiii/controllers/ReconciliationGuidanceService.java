@@ -8,18 +8,18 @@ import java.util.List;
 final class ReconciliationGuidanceService {
     private ReconciliationGuidanceService() {}
 
-    record Guidance(String severity, String outcome, List<String> actions, String expectedResolution) {}
+    record Guidance(String severity, String outcome, List<String> actions, String expectedResolution,
+            String closingDifference, String openingDifference) {}
 
-    private static String money(String currency, BigDecimal value) {
-        var amount = value.abs().stripTrailingZeros();
-        return currency + " " + amount.setScale(Math.max(2, amount.scale())).toPlainString();
+    private static String magnitude(BigDecimal value) {
+        return value == null ? null : value.abs().toPlainString();
     }
 
-    static Guidance explain(BalanceCheck check, String currency, int extras, BigDecimal extraNet,
+    static Guidance explain(BalanceCheck check, int extras, BigDecimal extraNet,
             BigDecimal missingNet, int repeats) {
         if (check.outcome().equals("Reconciled"))
             return new Guidance("success", "Transactions and balances match.", List.of(),
-                    "Reconciliation recorded through the balance date.");
+                    "Reconciliation recorded through the balance date.", null, null);
 
         var gap = BalanceCheck.difference(check.bankClose(), check.ledgerClose());
         var opening = BalanceCheck.difference(check.bankOpen(), check.ledgerOpen());
@@ -42,7 +42,7 @@ final class ReconciliationGuidanceService {
         } else if (extras > 0 && aligned && check.missing() == 0 && !unexplained) {
             outcome = (extras == 1 ? "One Firefly transaction has" : extras + " Firefly transactions have")
                     + " no CSV match and " + (extras == 1 ? "explains" : "explain")
-                    + " the " + money(currency, gap) + " difference.";
+                    + " the {closingDifference} difference.";
         } else if (transactionsMatch) {
             outcome = "Transactions match, but balances differ.";
         } else if (check.missing() > 0 && extras == 0 && aligned && !unexplained) {
@@ -50,13 +50,13 @@ final class ReconciliationGuidanceService {
                     + (check.missing() == 1 ? " transaction." : " transactions.");
         } else {
             outcome = same ? "Closing balances match. Check the opening balance."
-                    : "Closing balances differ by " + money(currency, gap) + ".";
+                    : "Closing balances differ by {closingDifference}.";
         }
         if (check.boundary()) actions.add("Check posting dates across the balance cutoff.");
         if (check.possible() > 0) actions.add("Review possible matches before importing to avoid duplicates.");
         if (extras > 0) actions.add("Check unmatched Firefly entries against your bank statement.");
         if (opening != null && !aligned)
-            actions.add("Check the previous statement. Firefly III starts " + money(currency, opening)
+            actions.add("Check the previous statement. Firefly III starts {openingDifference}"
                     + (opening.signum() > 0 ? " below" : " above") + " the calculated opening balance.");
         if (repeats > 0) actions.add("Verify each repeat against your statement. Import confirmed repeats only once.");
         if (unexplained) actions.add("Check the closing balance and try a shorter period to isolate the remaining difference.");
@@ -68,6 +68,7 @@ final class ReconciliationGuidanceService {
             resolution = "Importing all missing entries should align the balances. Compare again to confirm.";
         else if (transactionsMatch && !aligned && available)
             resolution = "Correct the balance or statement if needed, then compare again.";
-        return new Guidance(unexplained ? "error" : "warning", outcome, List.copyOf(actions), resolution);
+        return new Guidance(unexplained ? "error" : "warning", outcome, List.copyOf(actions), resolution,
+                magnitude(gap), magnitude(opening));
     }
 }

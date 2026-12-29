@@ -180,7 +180,7 @@ public class ReconciliationHistory {
         var end = audit.end();
         require(start != null && end != null && !end.isBefore(start) && audit.tolerance() >= 0
                 && audit.tolerance() <= 7 && audit.rows() != null && audit.rows().size() <= 10000
-                && audit.currency() != null && audit.currency().matches("[A-Z0-9]{1,16}"));
+                && audit.currency() != null && !audit.currency().isBlank() && audit.currency().length() <= 32);
         var asOf = audit.balanceDate();
         require(end.equals(asOf) && audit.closing() != null);
         var close = money(audit.closing());
@@ -241,7 +241,7 @@ public class ReconciliationHistory {
         return new Result(outcome, plain(open), plain(ledgerOpen), plain(close), plain(ledgerClose),
                 plain(BalanceCheck.difference(close, ledgerClose)), noOpening, boundary, additional,
                 last.path("opening_balance_date").asText(""), scope.admin() ? fireflyUrl : null, ledger,
-                ReconciliationGuidanceService.explain(check, audit.currency(), additional, extraNet, missingNet, repeats));
+                ReconciliationGuidanceService.explain(check, additional, extraNet, missingNet, repeats));
     }
 
     // A repeat check must still read the ledger. Deduplicate only after verification.

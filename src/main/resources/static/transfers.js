@@ -1,6 +1,6 @@
 import { monthPicker } from "./settings.js";
 import { api } from "./access-ui.js";
-import { formatAmount } from "./currency.js";
+import { formatAmount, refreshCurrencies } from "./currency.js";
 
 const form = document.querySelector("#transfer-search");
 const start = document.querySelector("#start");
@@ -51,7 +51,7 @@ function originalTransaction(leg, type) {
   link.href = "account.html?" + new URLSearchParams({ id: leg.accountId, month: leg.date.slice(0, 7) });
   link.setAttribute("aria-label", `Open ${leg.account} activity for ${leg.date.slice(0, 7)}, ${type} transaction ${leg.groupId}`);
   addText(link, "b", type);
-  addText(link, "span", formatAmount(leg.amount, leg.currency, { maximumFractionDigits: 12 })).className = "transfer-amount";
+  addText(link, "span", formatAmount(leg.amount, leg.currency)).className = "transfer-amount";
   addText(link, "small", `Transaction #${leg.groupId}`);
   if (leg.groupId !== leg.journalId) addText(link, "small", `Journal #${leg.journalId}`);
   addText(link, "small", leg.date);
@@ -116,7 +116,7 @@ function showSuggestion(suggestion, number, withdrawalMatches, depositMatches) {
   const middle = document.createElement("div");
   middle.className = "transfer-node transfer-suggested";
   addText(middle, "b", "Potential transfer");
-  addText(middle, "span", formatAmount(withdrawal.amount, withdrawal.currency, { maximumFractionDigits: 12 })).className = "transfer-amount";
+  addText(middle, "span", formatAmount(withdrawal.amount, withdrawal.currency)).className = "transfer-amount";
   addText(middle, "small", "Not yet recorded");
   flow(proposed, accountBlock(withdrawal.originalSource, "Proposed source"), middle, accountBlock(deposit.originalDestination, "Proposed destination"));
   card.append(proposed);
@@ -144,6 +144,7 @@ form.addEventListener("submit", async event => {
   button.disabled = true;
   status.textContent = "Searching authorized accounts…";
   try {
+    await refreshCurrencies();
     const pairs = await api(`/api/utilities/transfers?${new URLSearchParams({ start: start.value, end: end.value })}`);
     status.textContent = pairs.length ? `${pairs.length} potential pair${pairs.length === 1 ? "" : "s"} — review before correcting.` : "No potential transfers found for this date range and your accessible accounts.";
     const withdrawalMatches = new Map(), depositMatches = new Map();
