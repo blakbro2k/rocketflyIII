@@ -17,7 +17,7 @@ export function renderProgress(container, totals, transactions, month) {
   const caption = document.createElement("figcaption");
   caption.textContent = "Cumulative spending · " + currencyLabel(totals.currency);
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 460 180");
+  let labelWidth = 0;
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", "Cumulative spending: " + money(totals.spent, totals.currency));
   const maximum = Math.max(totals.limit || 0, totals.spent, 1);
@@ -38,9 +38,13 @@ export function renderProgress(container, totals, transactions, month) {
   for (let i = 0; i <= intervals; i++) {
     const amount = i * step;
     const height = y(amount);
+    const axisLabel = formatAmount(amount, totals.currency, {numberOnly:true});
+    labelWidth = Math.max(labelWidth, axisLabel.length * 9);
     element("line", { x1: 59, x2: x(days), y1: height, y2: height });
-    element("text", { x: 54, y: height + 4, "text-anchor": "end" }, formatAmount(amount, totals.currency, {numberOnly:true}));
+    element("text", { x: 54, y: height + 4, "text-anchor": "end" }, axisLabel);
   }
+  const extra = Math.max(0, labelWidth - 54);
+  svg.setAttribute("viewBox", `${-extra} 0 ${460 + extra} 180`);
   element("line", { x1: x(1), x2: x(1), y1: y(ceiling), y2: y(0) });
   for (let day = 1; day <= days; day++) {
     const labeled = [1, 7, 14, 21, days].includes(day);

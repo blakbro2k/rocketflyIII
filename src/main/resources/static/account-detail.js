@@ -22,7 +22,7 @@ function drawBalance(account) {
   const min = low - padding;
   const max = high + padding;
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 760 206");
+  let labelWidth = 0;
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", "Daily balance for " + month + ", " + caption.textContent);
   const x = day => 105 + (day - 1) * 630 / (values.length - 1);
@@ -36,10 +36,14 @@ function drawBalance(account) {
   }
   for (let i = 0; i <= 4; i++) {
     const value = min + i * (max - min) / 4;
+    const axisLabel = formatAmount(value, account.currency, {numberOnly:true});
+    labelWidth = Math.max(labelWidth, axisLabel.length * 9);
     mark("line", { x1: 104, x2: 735, y1: y(value), y2: y(value), stroke: "#d7dfd8" });
     mark("text", { x: 98, y: y(value) + 4, "text-anchor": "end" },
-      formatAmount(value, account.currency, {numberOnly:true}));
+      axisLabel);
   }
+  const extra = Math.max(0, labelWidth - 98);
+  svg.setAttribute("viewBox", `${-extra} 0 ${760 + extra} 206`);
   mark("polyline", { points: values.map((value, i) => x(i + 1) + "," + y(value)).join(" "),
     fill: "none", stroke: colors[0], "stroke-width": 2.5 });
   for (const day of [1, 7, 14, 21, values.length]) {
