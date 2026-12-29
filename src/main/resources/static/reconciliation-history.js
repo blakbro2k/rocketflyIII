@@ -1,5 +1,4 @@
 import {amount, displayMoney} from "./bank-csv.js";
-import {guideStatus} from "./reconciliation-guide.js";
 import {renderFindings} from "./reconciliation-findings.js";
 import { api } from "./access-ui.js";
 
@@ -74,14 +73,44 @@ export function balanceDates(start, closing, openingDate) {
     : dates;
 }
 
+export function bindHelp(button, content) {
+  function toggle(open) {
+    content.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+  }
+  toggle(false);
+  button.onclick = () => toggle(content.hidden);
+  button.onkeydown = content.onkeydown = event => {
+    if (event.key === "Escape" && !content.hidden) {
+      toggle(false);
+      button.focus();
+    }
+  };
+}
+
+function nextSteps(guidance, later) {
+  const steps = byId("review-steps");
+  const actions = byId("review-actions");
+  const messages = [...(guidance?.actions || [])];
+  if (later) messages.push("Check later Firefly entries against a statement covering the rest of the period.");
+  byId("review-evidence").textContent = guidance?.outcome || "";
+  actions.replaceChildren(...messages.map(message => {
+    const p = document.createElement("p");
+    p.textContent = message;
+    return p;
+  }));
+  byId("review-resolution").textContent = guidance?.expectedResolution || "";
+  steps.hidden = !guidance && !later && byId("ledger-only").hidden;
+}
+
 export async function verify(bank, comparison, options, current, selection, review) {
   const panel = byId("verification");
   panel.hidden = false;
   panel.className = "pending";
   panel.textContent = "Checking transactions and balances against Firefly III…";
-  const rows = bank.map(({line,date,amount,description}) => {
+  const rows = bank.map(({line,date,amount,description,repeat}) => {
     const journal = comparison.journals.get(line) ?? null;
-    return {date, amount, description:journal ? description : "", journal, possible:comparison.possibleLines.has(line)};
+    return {date, amount, repeat, description:journal ? description : "", journal, possible:comparison.possibleLines.has(line)};
   });
   try {
     const {requestedEnd, ...verificationOptions} = options;
@@ -129,23 +158,16 @@ export async function verify(bank, comparison, options, current, selection, revi
     const discrepancy = metric("Projected closing balance discrepancy");
     const help = byId("balance-help").cloneNode(true);
     help.id = "gap-help";
-    help.removeAttribute("aria-haspopup");
     help.title = "What does this mean?";
     help.setAttribute("aria-label", help.title);
     help.setAttribute("aria-controls", "gap-explanation");
-    help.setAttribute("aria-expanded", "false");
     const explanation = document.createElement("p");
     explanation.id = "gap-explanation";
-    explanation.hidden = true;
-    help.onclick = () => {
-      explanation.hidden = !explanation.hidden;
-      help.setAttribute("aria-expanded", String(!explanation.hidden));
-    };
+    bindHelp(help, explanation);
     discrepancy.row.firstChild.append(help);
     const openingNote = document.createElement("small");
     const units = value => amount(String(value).replace(/(\.\d{8})0+$/, "$1"));
-    const unmatchedThroughClose = comparison.unmatched.filter(entry => entry.date <= options.balanceDate);
-    const unmatchedNet = unmatchedThroughClose.reduce((total, entry) => total + units(entry.amount), 0n);
+    const later = comparison.unmatched.some(entry => entry.date > options.balanceDate);
     function updateProjection() {
       const open = check.bankOpen == null ? null : units(check.bankOpen);
       const currentOpen = check.ledgerOpen == null ? null : units(check.ledgerOpen);
@@ -159,11 +181,6 @@ export async function verify(bank, comparison, options, current, selection, revi
       adjustment.row.title = "Selected transactions through the closing balance date";
       discrepancy.value.textContent = gap == null ? "Unavailable" : options.currency + " " + displayMoney(gap);
       discrepancy.row.className = "balance-metric" + (gap == null ? "" : gap === 0n ? " balance-gap-zero" : " balance-gap-nonzero");
-      const explains = gap && unmatchedNet === -gap && unmatchedThroughClose.length === comparison.unmatched.length;
-      byId("review-evidence").textContent = explains
-        ? (unmatchedThroughClose.length === 1 ? "The unmatched entry accounts" : "The unmatched entries together account") +
-          " for the " + options.currency + " " + displayMoney(gap < 0n ? -gap : gap) + " difference. "
-        : "";
       const assumption = correction ? "selected imports and the suggested opening balance correction" : "selected imports";
       explanation.textContent = gap == null
         ? "Both closing balances are needed to calculate the difference."
@@ -183,11 +200,12 @@ export async function verify(bank, comparison, options, current, selection, revi
     panel.append(details);
     if (matched) {
       review.prepare(comparison.unmatched, options, check);
-      line(bank.length + " bank transactions matched. Nothing to import.");
+      line(check.guidance.expectedResolution);
+      if (later) nextSteps(null, true);
       byId("comparison-status").textContent = "";
       if (options.balanceDate < requestedEnd) {
         const info = document.createElement("small");
-        info.textContent = "Later transactions were reviewed through " + requestedEnd + ". Balances after " + options.balanceDate + " remain unverified.";
+        info.textContent = "Later transactions were reviewed through " + requestedEnd + ". Balances after " + options.balanceDate + " remain unverified. Use a later closing balance to verify the full period.";
         panel.append(info);
       }
       loadHistory();
@@ -199,35 +217,28 @@ export async function verify(bank, comparison, options, current, selection, revi
     try {
       const f = renderFindings(byId("findings"),bank,check,options,selection,comparison);
       review.prepare(comparison.unmatched, options, check, f?.extra);
-      if (!f) return;
+      if (!f) { nextSteps(null, false); return; }
       const notify = selection.notify;
       selection.notify = () => { notify?.(); updateProjection(); };
-      panel.className = guideStatus(check,f);
-      if ((f.opening || f.extra.length || f.residual) && check.difference != null && Number(check.difference) !== 0) {
-        title.textContent = "Firefly III is " + options.currency + " " + money(check.difference.replace(/^-/, "")) +
-          (check.difference.startsWith("-") ? " above" : " below") + " your bank balance on " + options.balanceDate + ".";
-      } else {
-        title.textContent = "Review required";
-      }
-      if (f.missing.length) {
-        const missing = "Firefly III is missing " + f.missing.length +
-          (f.missing.length === 1 ? " transaction." : " transactions.");
-        if (panel.className === "pending" && !f.possible && !f.boundary && !f.opening && !f.extra.length) title.textContent = missing;
-        else line(missing);
-      }
-      if (f.possible) line(f.possible + " possible matches need review.");
-      if (f.extra.length) line("Firefly transactions without a CSV match · " + f.extra.length);
-      if (check.bankClose == null) line("Transactions only. No bank balance was verified.");
+      const guidance = check.guidance;
+      panel.className = guidance.severity === "error" ? "discrepancy" : "pending";
+      title.textContent = check.difference != null && units(check.difference) !== 0n
+        ? "Firefly III is " + options.currency + " " + displayMoney(units(check.difference.replace(/^-/, ""))) +
+          (check.difference.startsWith("-") ? " above" : " below") + " your bank balance on " + options.balanceDate + "."
+        : "Review required";
+      nextSteps(guidance, later);
       panel.append(details);
     } catch {
       byId("findings").hidden = true;
       byId("export-panel").hidden = true;
       review.prepare(comparison.unmatched, options, check);
+      nextSteps(null, false);
       line("Detailed findings unavailable. Review the individual entries below.");
     }
   } catch (error) {
     if (current()) {
       review.prepare(comparison.unmatched, options, {});
+      nextSteps(null, false);
       panel.textContent = verificationError(error);
     }
   }

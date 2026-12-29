@@ -1,7 +1,7 @@
 import {initReview} from "./transaction-review.js";
 import {mappingSuggestions, permittedAccounts, directory, prepareMappings, mappingReview, mappingProblems} from "./opposing-accounts.js";
 import {setupGuide,targetBalance,validCutoff,openingRange} from "./reconciliation-guide.js";
-import { checkAccount, loadHistory, invalidateHistory, verify } from "./reconciliation-history.js";
+import { bindHelp, checkAccount, loadHistory, invalidateHistory, verify } from "./reconciliation-history.js";
 import { recommendDate, closingCandidate, parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
 import { importStage, importFiles, batchScope, resumeBatch, recordDownload } from "./reconciliation-export.js";
 import { reconcile } from "./reconcile-ledger.js";
@@ -167,6 +167,8 @@ function clearComparison() {
   byId("possible-matches").hidden = true;
   byId("possible-matches").querySelector("ul").replaceChildren();
   review.clear();
+  byId("review-steps").hidden = true;
+  for (const id of ["review-evidence","review-actions","review-resolution"]) byId(id).replaceChildren();
 }
 const labels = {
   date:"Reconciliation date", posted:"Posting date (overrides reconciliation date when present)", description:"Description",
@@ -562,9 +564,7 @@ function updatePreview() {
 function target() {
   return targetBalance(report.candidate,byId("closing").value,byId("balance-date").value);
 }
-const balanceInfo = byId("balance-info");
-byId("balance-help").onclick = () => balanceInfo.showModal();
-byId("close-balance-info").onclick = () => balanceInfo.close();
+bindHelp(byId("balance-help"), byId("balance-info"));
 const displayDate = new Intl.DateTimeFormat("en-US", {dateStyle:"long", timeZone:"UTC"});
 function formatDate(value) {
   return displayDate.format(new Date(value + "T00:00:00Z"));
@@ -627,7 +627,7 @@ byId("compare").addEventListener("submit", async event => {
     const entries = await api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/ledger?" + params);
     if (version !== comparisonVersion) return;
     const bank = report.rows.filter(row => !row.outside).map(row => ({
-      line:row.line, date:row.date, description:row.description, amount:displayMoney(row.amount), currency
+      line:row.line, date:row.date, description:row.description, amount:displayMoney(row.amount), currency, repeat:!!row.repeat
     }));
     comparison = reconcile(bank,entries,start.value,end.value,tolerance);
     const outcomes = [...comparison.results.values()];

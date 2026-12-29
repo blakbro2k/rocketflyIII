@@ -207,8 +207,7 @@
 }
 :is(#balance-help, #gap-help):hover svg { transform: scale(1.1); }
 :is(#balance-help, #gap-help):focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
-#balance-info { box-sizing: border-box; width: min(30rem, 92vw); max-height: 85vh; overflow: auto; }
-#balance-info h3 { margin-top: 0; }
+
 
 #target-balance input { max-width: 100%; }
 #guide-steps [aria-current] { color: #493285; font-weight: 700; }
@@ -236,7 +235,7 @@
 #mapping-review [role=status] { font-weight: 700; }
 
 .balance-metric { align-items: center; }
-#gap-explanation { background: white; color: #152342; padding: .75rem; border-radius: .35rem; }
-#gap-help[aria-expanded="true"] svg { fill: currentColor; stroke: white; }
-#gap-help[aria-expanded="true"] svg circle:last-child { fill: white; }
-#review-steps:has(#ledger-only[hidden]) { display: none; }
+#balance-info, #gap-explanation { background: white; color: #152342; padding: .75rem; border-radius: .35rem; }
+:is(#balance-help, #gap-help)[aria-expanded="true"] svg { fill: currentColor; stroke: white; }
+:is(#balance-help, #gap-help)[aria-expanded="true"] svg circle:last-child { fill: white; }
+#review-actions p, #review-resolution { margin-block: .35rem; }

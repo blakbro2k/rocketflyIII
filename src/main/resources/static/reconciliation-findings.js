@@ -122,24 +122,13 @@ export function renderFindings(root,bank,check,options,selection,comparison) {
     };
     selection.notify();
   }
-  if (f.opening) {
-    add(root,"h4","Review your opening balance");
-    note("Your Firefly III starting balance is " + money(f.opening < 0n ? -f.opening : f.opening) +
-      (f.opening < 0n ? " higher" : " lower") + " than your bank records.");
-    if (f.overlap) {
+  if (f.overlap) {
       const date = f.overlap[0].date;
       const month = new Date(date + "T00:00:00Z").toLocaleDateString("en-US",{month:"long",year:"numeric",timeZone:"UTC"});
       note("The following transactions occurred on your Firefly III opening balance date, " + date + ".");
       for (const e of f.overlap) transaction(add(root,"p",money(units(e.amount)) + " · "),e,check);
       note("Check your " + month + " bank statement. If your opening balance already includes these transactions, Firefly III may be counting them twice. Review the opening balance and entries before making changes.");
-    } else {
-      note("Compare the previous statement’s closing balance with Firefly’s earlier transactions.");
-    }
   }
-  if (f.possible) note("Review possible matches below. If the amount and reference agree but the wording differs, check the description in Firefly before comparing again. These rows are excluded.");
-  if (f.boundary) note("A match crosses the balance cutoff. Check posting dates before importing.");
-  if (f.residual) note("Compare a shorter period" + (f.first ? " around " + f.first : "") +
-    " to investigate the unexplained difference of " + money(f.residual) + ".");
   if (!f.missing.length) button(root,"Compare again",() => document.getElementById("compare").requestSubmit());
   return f;
 }

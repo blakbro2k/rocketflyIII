@@ -140,11 +140,15 @@ test("#112 review quiet dates and verify only the evidenced period", async ({pag
     await help.click();
     const explanation = page.locator("#gap-explanation");
     await expect(explanation).toBeVisible();
+    await expect(help).toHaveAttribute('aria-expanded','true');
     if (month === "03") await expect(explanation).toContainText("closing balances match");
     else await expect(explanation).toContainText("below your bank balance");
     await help.click();
     await expect(explanation).toBeHidden();
     await expect(page.locator("#review-steps")).toContainText("Next steps");
+    await expect(page.locator('#review-actions')).toContainText('statement');
+    if (month === '01') await expect(page.locator('#review-resolution')).toContainText(/compare again/i);
+    else await expect(page.locator('#review-actions')).toContainText('later Firefly entries');
     const review = page.getByRole("link", {name:"Review unmatched transactions (1)"});
     await expect(page.locator("#review-entries")).toBeEmpty();
     await review.click();
@@ -206,8 +210,8 @@ test('#115 balance evidence, help and mapped posting dates', async ({page}) => {
   await expect(help.locator('svg')).toBeVisible();
   await expect(help).toHaveText('');
   await help.click();
-  await expect(page.getByRole('dialog',{name:'Why am I being asked this?'})).toBeVisible();
-  await expect(page.locator('#close-balance-info')).toBeFocused();
+  await expect(help).toHaveAttribute('aria-expanded','true');
+  await expect(page.locator('#balance-info')).toBeVisible();
   await expect(page.locator('#balance-info')).toContainText('uses your bank’s closing balance to check its calculation');
   const format = page.locator('#balance-info details p');
   await expect(format).toBeHidden();
@@ -219,7 +223,8 @@ test('#115 balance evidence, help and mapped posting dates', async ({page}) => {
   await expect(page.locator('#balance-help')).toBeFocused();
   await help.press('Enter');
   await expect(page.locator('#balance-info')).toBeVisible();
-  await page.locator('#close-balance-info').click();
+  await help.click();
+  await expect(help).toHaveAttribute('aria-expanded','false');
   await previewStatement(page,'101','Date,Posting date,Description,Amount\n2025-01-10,2025-01-15,Shop,-5');
   await expect(page.locator('#balance-date')).toHaveAttribute('min','2025-01-15');
   await page.fill('#closing','-95.25');
