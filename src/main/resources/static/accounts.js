@@ -1,3 +1,4 @@
+import { refreshCurrencies } from "./currency.js";
 import { money } from "./budget-chart.js";
 import { monthPicker } from "./settings.js";
 import { navigationLink } from "./navigation.js";
@@ -51,7 +52,7 @@ function accountGroup(key, label, accounts, collapsed) {
     const amount = attributes.current_balance;
     const balance = row.insertCell();
     balance.textContent = amount == null || amount === "" ? "—" : String(amount);
-    if (amount != null && amount !== "" && /^[a-z]{3}$/i.test(attributes.currency_code ?? "")) {
+    if (amount != null && amount !== "" && attributes.currency_code) {
       balance.textContent = money(amount, attributes.currency_code);
     }
   }
@@ -59,7 +60,8 @@ function accountGroup(key, label, accounts, collapsed) {
   return section;
 }
 
-async function loadAccounts() {
+async function loadAccounts(event) {
+  if (event) await refreshCurrencies();
   refresh.disabled = true;
   statusLine.textContent = "Loading accounts from Firefly III…";
   try {

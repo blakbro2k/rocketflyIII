@@ -17,7 +17,9 @@ class Handler(BaseHTTPRequestHandler):
         snapshot = checking["attributes"]
         snapshot["current_balance"] = str(100 - 8 * sum(d <= snapshot["current_balance_date"] for d in dates))
         shop = {"id": "202", "attributes": {"name": "Shop", "type": "expense"}}
-        if url.path == "/api/v1/accounts/102":
+        if url.path == "/api/v1/currencies":
+            data = [{"id": "1", "attributes": {"code": "USD", "symbol": "$", "decimal_places": 2}}]
+        elif url.path == "/api/v1/accounts/102":
             data = {"id":"102", "attributes": {**checking["attributes"], "name":"Opening Checking",
                 "current_balance":"100" if query.get("date", ["2025-01-31"])[0] >= "2025-01-01" else "0", "opening_balance":"100", "opening_balance_date":"2025-01-01"}}
         elif url.path == "/api/v1/accounts/102/transactions":

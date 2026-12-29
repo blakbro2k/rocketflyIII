@@ -227,25 +227,25 @@ class ProfileAccessTest {
         mvc.perform(get("/display.html").session(admin)).andExpect(status().isOk());
         String symbolPath = "/api/admin/currency-symbols/USD";
         String displayPath = "/api/me/currency-display";
-        mvc.perform(withToken(put(symbolPath).contentType("application/json")
-                        .content("{\"symbol\":\"US$\"}"), family))
-                .andExpect(status().isForbidden());
-        mvc.perform(withToken(put(symbolPath).contentType("application/json")
-                        .content("{\"symbol\":\"US$\"}"), admin))
-                .andExpect(status().isOk());
+        when(firefly.getCurrenciesPage(1)).thenReturn(new FireflyPage(List.of(json.readTree("""
+                {"attributes":{"code":"TEST","symbol":"T$","decimal_places":4}}
+                """)), new FireflyMeta(new FireflyPagination(1, 1, 50, 1, 1))));
+        for (var user : List.of(admin, family)) {
+            mvc.perform(withToken(put(symbolPath).contentType("application/json")
+                            .content("{\"symbol\":\"US$\"}"), user))
+                    .andExpect(status().is4xxClientError());
+        }
         mvc.perform(withToken(put(displayPath).contentType("application/json")
                         .content("{\"symbols\":true}"), family))
                 .andExpect(status().isOk());
         mvc.perform(get(displayPath).session(family)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.symbols").value(true))
-                .andExpect(jsonPath("$.overrides.USD").value("US$"));
+                .andExpect(jsonPath("$.currencies.TEST.symbol").value("T$"))
+                .andExpect(jsonPath("$.currencies.TEST.decimals").value(4))
+                .andExpect(jsonPath("$.overrides").doesNotExist());
         mvc.perform(get(displayPath).session(admin)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.symbols").value(false));
-        mvc.perform(withToken(put(symbolPath).contentType("application/json")
-                        .content("{\"symbol\":\"\"}"), admin))
-                .andExpect(status().isOk());
-        mvc.perform(get(displayPath).session(family))
-                .andExpect(jsonPath("$.overrides.USD").doesNotExist());
+                .andExpect(jsonPath("$.symbols").value(false))
+                .andExpect(jsonPath("$.currencies.TEST.decimals").value(4));
         mvc.perform(get("/api/me").session(family))
                 .andExpect(jsonPath("$.roleName").value("Family"));
         mvc.perform(get("/api/admin/resources").session(family)).andExpect(status().isForbidden());

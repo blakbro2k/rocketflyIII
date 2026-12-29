@@ -333,3 +333,25 @@ for (const revoked of ['account','utility']) {
     });
   }
 }
+
+test('#69 custom balances survive refresh, missing metadata and recovery', async ({page}) => {
+  await login(page, credentials.username);
+  let definition = {symbol:"T$", decimals:4};
+  await page.route('**/api/me/currency-display', route => route.fulfill({
+    json:{symbols:true, currencies:definition ? {TEST:definition} : {}}
+  }));
+  await page.route('**/api/accounts?type=asset', route => route.fulfill({
+    json:[{id:"101", attributes:{name:"Synthetic", currency_code:"TEST", current_balance:"-12.34567"}}]
+  }));
+  await page.goto('/');
+  const groups = page.locator('#groups');
+  await expect(groups).toContainText(/-T\$\s*12\.3457/);
+  definition = null;
+  await page.locator('#refresh').click();
+  await expect(page.locator('#currency-warning')).toBeVisible();
+  await expect(groups).toContainText('TEST -12.34567');
+  definition = {symbol:"Token", decimals:2};
+  await page.locator('#refresh').click();
+  await expect(groups).toContainText(/-Token\s*12\.35/);
+  await expect(page.locator('#currency-warning')).toBeHidden();
+});

@@ -1,3 +1,4 @@
+import { formatAmount, currencyLabel, refreshCurrencies } from "./currency.js";
 import {initReview} from "./transaction-review.js";
 import {mappingSuggestions, permittedAccounts, directory, prepareMappings, mappingReview, mappingProblems} from "./opposing-accounts.js";
 import {setupGuide,targetBalance,validCutoff,openingRange} from "./reconciliation-guide.js";
@@ -10,6 +11,7 @@ import { monthPicker } from "./settings.js";
 
 const form = document.querySelector("#audit");
 const account = document.querySelector("#account");
+const shown = units => formatAmount(displayMoney(units), account.selectedOptions[0].dataset.currency);
 const start = document.querySelector("#start");
 const end = document.querySelector("#end");
 const next = document.querySelector("#continue");
@@ -411,7 +413,7 @@ function renderPage() {
     const tr = body.insertRow(), notes = reviewLabels(row);
     tr.id = "source-" + row.line;
     tr.tabIndex = -1;
-    for (const value of [row.line,row.date,row.transactionDate,row.description,row.amount == null ? "" : displayMoney(row.amount)])
+    for (const value of [row.line,row.date,row.transactionDate,row.description,row.amount == null ? "" : shown(row.amount)])
       tr.insertCell().textContent = value ?? "";
     const cell = tr.insertCell();
     if (notes.length) {
@@ -506,7 +508,7 @@ function updatePreview() {
     const targetDate = byId("balance-date");
     targetDate.min = report.evidenceEnd || start.value;
     targetDate.max = end.value;
-    byId("closing-label").textContent = "Closing bank balance (" + currency + ")";
+    byId("closing-label").textContent = "Closing bank balance (" + currencyLabel(currency) + ")";
     byId("reset-target").hidden = !candidate;
     byId("target-edit").querySelector("summary").textContent = candidate ? "Change closing balance" : "Balance details";
     byId("target-edit").open = !candidate;
@@ -529,7 +531,7 @@ function updatePreview() {
       repeats++;
       if (!groups.has(row.repeatGroup)) {
         const item = document.createElement("li");
-        item.textContent = [row.date, currency + " " + displayMoney(row.amount), row.description].join(" · ");
+        item.textContent = [row.date, shown(row.amount), row.description].join(" · ");
         const links = document.createElement("div");
         item.append(links);
         list.append(item);
@@ -555,8 +557,8 @@ function updatePreview() {
     byId("totals").hidden = report.rows.length > 0 && report.rows.every(row => !row.date);
     byId("audit-context").textContent = choice.text + " · " + start.value + " through " + end.value + " · " + csv.files[0].name;
     byId("totals").textContent = [report.inRange + " rows in range",
-      report.eligible + " rows included in totals","Money in " + currency + " " + displayMoney(report.incoming),
-      "Money out " + currency + " " + displayMoney(report.outgoing)].join(" · ");
+      report.eligible + " rows included in totals","Money in " + shown(report.incoming),
+      "Money out " + shown(report.outgoing)].join(" · ");
     renderPage(); result.hidden = false;
   } catch (error) { report = null; result.hidden = true; feedback.textContent = ""; mappingError.textContent = error.message; }
 }
@@ -584,7 +586,7 @@ function describeTarget() {
   summary.textContent = closing == null
     ? manual ? "Check the amount. Select the question mark for examples." : ""
     : !balanceDate ? "Choose a balance date."
-    : account.selectedOptions[0].dataset.currency + " " + closing + " on " + formatDate(balanceDate) +
+    : formatAmount(closing, account.selectedOptions[0].dataset.currency) + " on " + formatDate(balanceDate) +
       (manual ? " · Entered manually." : " · From your bank CSV.") +
       (balanceDate < end.value ? " Later transactions are reviewed but balances after this date remain unverified." : "");
   summary.hidden = !summary.textContent;
@@ -624,6 +626,8 @@ byId("compare").addEventListener("submit", async event => {
   const params = new URLSearchParams({start:start.value, end:end.value, tolerance});
   message.textContent = "Reading Firefly account history…";
   try {
+    await refreshCurrencies();
+    if (version !== comparisonVersion) return;
     const entries = await api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/ledger?" + params);
     if (version !== comparisonVersion) return;
     const bank = report.rows.filter(row => !row.outside).map(row => ({
@@ -697,7 +701,7 @@ function prepareExport(bank, params, tolerance, accounts, history) {
   const missingLines = new Set(candidates.map(row=>row.line));
   const suggestions = mappingSuggestions(bank.filter(row=>missingLines.has(row.line)),history,accounts);
   prepareMappings(candidates,suggestions,index);
-  const review = mappingReview(byId("mapping-review"),accounts,index,suggestions,update);
+  const review = mappingReview(byId("mapping-review"),accounts,index,suggestions,update,shown);
   const previous = report.receipt;
   const restored = resumeBatch(previous, scope(comparison.results),
     report.rows, owner, !standard, auditTag);
@@ -715,7 +719,7 @@ function prepareExport(bank, params, tolerance, accounts, history) {
     const first = group.rows[0];
     const item = document.createElement("div");
     const heading = document.createElement("strong");
-    heading.textContent = [first.date, first.description, displayMoney(first.amount) + " each"].join(" · ");
+    heading.textContent = [first.date, first.description, shown(first.amount) + " each"].join(" · ");
     item.append(heading);
     for (const row of group.rows) {
       const detail = document.createElement("div");
@@ -753,7 +757,7 @@ function prepareExport(bank, params, tolerance, accounts, history) {
     byId("export-status").textContent = "";
     const net = [...approved].reduce((sum,row) => sum + row.amount, 0n);
     byId("verified-count").textContent = approved.size + " of " + held +
-      " missing repeats selected · Net change " + account.selectedOptions[0].dataset.currency + " " + displayMoney(net);
+      " missing repeats selected · Net change " + shown(net);
     selection.count = approved.size + selected.size;
     selection.unresolved = review(candidates.filter(row=>selected.has(row) || approved.has(row)),keepFocus);
     selection.net = [...selected].reduce((total,row) => total + row.amount,net);
@@ -785,7 +789,7 @@ function prepareExport(bank, params, tolerance, accounts, history) {
       else selected.delete(row);
       update();
     };
-    label.append(box, " Line " + row.line + " · " + row.date + " · " + displayMoney(row.amount) + " · " + row.description);
+    label.append(box, " Line " + row.line + " · " + row.date + " · " + shown(row.amount) + " · " + row.description);
     fragment.append(label);
   }
   list.replaceChildren(fragment);
