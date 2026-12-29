@@ -253,6 +253,7 @@ test('#115 opening correction counts initial value once and saves only the cutof
   await login(page,credentials.username);
   await page.goto('/reconciliation.html?month=2025-01');
   await page.selectOption('#account','102');
+  await page.fill('#start','2024-12-31');
   await page.click('#continue');
   await expect(page.locator('#opening-range')).toBeVisible();
   await expect(page.locator('#range-note')).toContainText('2025-01-01');
@@ -377,7 +378,10 @@ test('partial statement keeps the first-day seed and projects selected imports o
   await page.goto('/reconciliation.html?month=2025-01');
   await page.selectOption('#account','102');
   await page.click('#continue');
-  await page.click('#keep-range');
+  await expect(page.locator('#upload')).toBeVisible();
+  await expect(page.locator('#opening-check')).toBeHidden();
+  await expect(page.locator('#opening-range')).toBeHidden();
+  await expect(page.locator('#start')).toHaveValue('2025-01-01');
   await page.setInputFiles('#csv',{name:'partial.csv',mimeType:'text/csv',
     buffer:Buffer.from('Date,Description,Amount\n2025-01-01,Shop,-10\n2025-01-10,Shop,-5')});
   await page.selectOption('#format','YMD');

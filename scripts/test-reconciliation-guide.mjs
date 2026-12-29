@@ -74,17 +74,17 @@ test("A changed cutoff needs new evidence and must cover all included activity",
   for (const date of [latest,end]) assert.equal(validCutoff(date,latest,end),true);
 });
 
-test("Warn before or on the opening date and only suggest a day within the period", () => {
+test("Warn only before the opening date and only suggest a day within the period", () => {
   const opening = "2024-12-31";
-  for (const start of ["2024-01-01",opening]) {
-    assert.deepEqual(openingRange(start,"2026-12-31",opening+"T23:30:00-05:00"),
-      {opening,suggested:"2025-01-01"});
-  }
+  assert.deepEqual(openingRange("2024-01-01","2026-12-31",opening+"T23:30:00-05:00"),
+    {opening,suggested:"2025-01-01"});
+  assert.equal(openingRange(opening,"2026-12-31",opening+"T23:30:00-05:00"),null);
+  assert.equal(openingRange(opening,opening,opening),null);
   assert.equal(openingRange("2025-01-01","2026-12-31",opening),null);
   assert.equal(openingRange("2024-01-01","2026-12-31",null),null);
   for (const end of ["2024-12-30",opening])
     assert.deepEqual(openingRange("2024-01-01",end,opening),{opening,suggested:null});
-  assert.equal(openingRange("2024-02-28","2024-02-29","2024-02-28").suggested,"2024-02-29");
+  assert.equal(openingRange("2024-02-27","2024-02-29","2024-02-28").suggested,"2024-02-29");
 });
 
 test("An unchanged comparison resumes the missing file or verification without confirming import", t => {

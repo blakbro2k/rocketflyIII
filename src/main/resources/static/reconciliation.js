@@ -79,9 +79,7 @@ form.addEventListener("submit", async event => {
     if (range) {
       const apply = byId("use-next-day");
       byId("range-note").textContent = "Firefly recorded the opening balance on " + range.opening +
-        (start.value === range.opening
-          ? ". Keep your dates if this is the starting amount before any transactions that day. "
-          : ". Your opening snapshot precedes that entry. ") +
+        ". Your opening snapshot precedes that entry. " +
         (range.suggested ? "If that balance represents the end of the day, start the following day." :
           "Your period ends on or before that date. Edit both dates to audit later activity.");
       apply.hidden = !range.suggested;
