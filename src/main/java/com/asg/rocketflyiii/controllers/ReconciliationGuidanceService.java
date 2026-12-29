@@ -56,10 +56,11 @@ final class ReconciliationGuidanceService {
         if (check.possible() > 0) actions.add("Review possible matches before importing to avoid duplicates.");
         if (extras > 0) actions.add("Check unmatched Firefly entries against your bank statement.");
         if (opening != null && !aligned)
-            actions.add("Verify the " + money(currency, opening) + " opening difference against the previous statement.");
-        if (repeats > 0) actions.add("Confirm each repeated transaction on your statement before importing it.");
+            actions.add("Check the previous statement. Firefly III starts " + money(currency, opening)
+                    + (opening.signum() > 0 ? " below" : " above") + " the calculated opening balance.");
+        if (repeats > 0) actions.add("Verify each repeat against your statement. Import confirmed repeats only once.");
         if (unexplained) actions.add("Check the closing balance and try a shorter period to isolate the remaining difference.");
-        if (check.missing() > 0) actions.add("Import only verified missing transactions.");
+        if (check.missing() > repeats) actions.add("Import only verified missing transactions.");
 
         String resolution = "Compare again to confirm transactions and balances match.";
         if (extras > 0) resolution = "Correct Firefly III or update the CSV as needed, then compare again.";

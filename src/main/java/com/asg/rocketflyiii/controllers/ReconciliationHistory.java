@@ -49,7 +49,7 @@ public class ReconciliationHistory {
         this.accounts = accounts;
     }
 
-    public record Row(LocalDate date, String amount, String description, String journal, boolean possible, boolean repeat) {}
+    public record Row(LocalDate date, String amount, String description, String journal, boolean possible, Boolean repeat) {}
     public record Audit(LocalDate start, LocalDate end, String currency, int tolerance, String closing, LocalDate balanceDate, List<Row> rows) {}
     public record Summary(long checkedAt, LocalDate start, LocalDate end, String currency, int tolerance,
             LocalDate balanceDate, int bankRows, int matched, int possible, int additional, String bankClose, String ledgerClose,
@@ -203,7 +203,7 @@ public class ReconciliationHistory {
                 if (row.possible()) possible++;
                 else {
                     missingNet = missingNet.add(amount);
-                    if (row.repeat()) repeats++;
+                    if (Boolean.TRUE.equals(row.repeat())) repeats++;
                 }
                 continue;
             }

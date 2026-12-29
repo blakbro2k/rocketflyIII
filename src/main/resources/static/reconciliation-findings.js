@@ -110,13 +110,13 @@ export function renderFindings(root,bank,check,options,selection,comparison) {
       if (!selection.count) {
         projection.textContent = "No transactions selected." + (p && p.gap ? " Firefly remains " + money(p.gap < 0n ? -p.gap : p.gap) + (p.gap > 0n ? " below" : " above") + " the bank." : "");
       } else if (!p) {
-        projection.textContent = change + "A posted bank balance is needed to verify the result.";
+        projection.textContent = change + "The projected balance is unavailable.";
       } else if (p.gap === 0n) {
-        projection.textContent = "After importing the selected transactions, Firefly III is expected to match your bank balance of " +
+        projection.textContent = "After this import, Firefly III should match the bank at " +
           money(p.close) + " on " + options.balanceDate + ".";
       } else {
-        projection.textContent = change + "Expected balance after import · " + money(p.close) +
-          ". Firefly would still be " + money(p.gap < 0n ? -p.gap : p.gap) +
+        projection.textContent = "After this import · " + money(p.close) +
+          " · " + money(p.gap < 0n ? -p.gap : p.gap) +
           (p.gap > 0n ? " below" : " above") + " the bank.";
       }
     };

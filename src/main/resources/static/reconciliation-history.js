@@ -212,7 +212,6 @@ export async function verify(bank, comparison, options, current, selection, revi
       return;
     }
     if (check.noOpening && !byId("status").dataset.zeroStart) line("No Firefly opening balance entry found. Check the starting balance.");
-    if (check.ledgerOpen == null || check.ledgerClose == null) line("Firefly could not provide both dated balances in this currency.");
     loadHistory();
     try {
       const f = renderFindings(byId("findings"),bank,check,options,selection,comparison);

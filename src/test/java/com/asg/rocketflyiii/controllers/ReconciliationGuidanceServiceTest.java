@@ -32,7 +32,7 @@ class ReconciliationGuidanceServiceTest {
         var advice = ReconciliationGuidanceService.explain(check, "USD", 0, ZERO, n("-15.75"), 3);
         assertTrue(advice.outcome().contains("75.00"));
         assertTrue(advice.actions().getFirst().contains("59.25"));
-        assertTrue(advice.actions().get(1).contains("repeated"));
+        assertTrue(advice.actions().get(1).contains("repeat"));
         assertFalse(advice.expectedResolution().contains("should align"));
     }
 
