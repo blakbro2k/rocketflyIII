@@ -334,6 +334,8 @@ for (const revoked of ['account','utility']) {
   }
 }
 
+require('./accessibility.cjs')(credentials);
+
 test('#69 custom balances survive refresh, missing metadata and recovery', async ({page}) => {
   await login(page, credentials.username);
   let definition = {symbol:"T$", decimals:4};
