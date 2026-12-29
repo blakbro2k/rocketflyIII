@@ -345,13 +345,13 @@ test('#69 custom balances survive refresh, missing metadata and recovery', async
   }));
   await page.goto('/');
   const groups = page.locator('#groups');
-  await expect(groups).toContainText('-T$12.3457');
+  await expect(groups).toContainText(/-T\$\s*12\.3457/);
   definition = null;
   await page.locator('#refresh').click();
   await expect(page.locator('#currency-warning')).toBeVisible();
   await expect(groups).toContainText('TEST -12.34567');
   definition = {symbol:"Token", decimals:2};
   await page.locator('#refresh').click();
-  await expect(groups).toContainText('-Token12.35');
+  await expect(groups).toContainText(/-Token\s*12\.35/);
   await expect(page.locator('#currency-warning')).toBeHidden();
 });

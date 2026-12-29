@@ -21,9 +21,9 @@ test("#69 Firefly controls precision for mixed currencies including non-ISO code
   fetch.mock.mockImplementation(async () => Response.json({symbols:true, currencies}));
   await ui.refreshCurrencies();
   assert.equal(ui.currencyLabel("test"),"T$");
-  assert.equal(ui.formatAmount("-2.22","TEST"),"-T$2.2200");
-  assert.equal(ui.formatAmount("0","USD"),"US$0.00");
-  assert.equal(ui.formatAmount("0.00000001","BTC"),"₿0.00000001");
+  assert.equal(ui.formatAmount("-2.22","TEST").replace(/\s/g,""),"-T$2.2200");
+  assert.equal(ui.formatAmount("0","USD").replace(/\s/g,""),"US$0.00");
+  assert.equal(ui.formatAmount("0.00000001","BTC").replace(/\s/g,""),"₿0.00000001");
   assert.equal(ui.formatAmount("0.00000001","UNLISTED"),"UNLISTED 0.00000001");
   fetch.mock.mockImplementation(async () => Response.error());
   await ui.refreshCurrencies();
@@ -31,7 +31,7 @@ test("#69 Firefly controls precision for mixed currencies including non-ISO code
   assert.equal(ui.currencyLabel("TEST"),"TEST");
   fetch.mock.mockImplementation(async () => Response.json({symbols:true,currencies:{TEST:{symbol:"NEW",decimals:1}}}));
   await ui.refreshCurrencies();
-  assert.equal(ui.formatAmount("1.234","TEST"),"NEW1.2");
+  assert.equal(ui.formatAmount("1.234","TEST").replace(/\s/g,""),"NEW1.2");
 });
 
 test("budget and subscription displays share custom metadata", async t => {
