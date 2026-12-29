@@ -43,3 +43,17 @@ The currency tests exercise current display preferences and exact exports. Firef
 Run these checks through the existing Docker distribution and Extended QA workflows.
 The real-import test is invoked by `integration.sh`, not by the fixture-backed browser command.
 No production connection, statement or workflow change is required.
+
+## Password recovery (#118)
+
+The Docker smoke suite checks sign-in and direct recovery access without SMTP.
+ProfileAccessTest expires a synthetic reset in H2 and checks session invalidation and replay.
+Extended QA runs `qa/recovery.sh` after the importer test via `qa/integration.sh`.
+It uses the freshly built application image, a separate Compose project, a disposable
+STARTTLS Mailpit inbox and temporary test certificates. Reserve loopback ports 18084
+and 18085 and install OpenSSL and JDK keytool. The test browser accepts the temporary
+HTTPS certificate only in the isolated test contexts. SMTP verifies the test certificate.
+
+The browser checks delivery, a one-time reset, session invalidation, root and role
+boundaries and the guidance after the inbox stops. Run through the integration script
+on a disposable runner. Never attach mailbox contents or reset links to test reports.

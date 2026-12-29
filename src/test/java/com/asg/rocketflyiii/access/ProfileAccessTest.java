@@ -48,6 +48,7 @@ class ProfileAccessTest {
 
     @Autowired AccessStore store;
     @Autowired Passwords passwords;
+    @Autowired org.springframework.jdbc.core.simple.JdbcClient recoveryDb;
     @MockitoBean ProfileMail mail;
     @MockitoBean FireflyClient firefly;
     MockMvc mvc;
@@ -506,7 +507,16 @@ class ProfileAccessTest {
         var capture = org.mockito.ArgumentCaptor.forClass(String.class);
         verify(mail).sendReset(eq("test@example.org"), capture.capture());
         var reset = Map.of("token", capture.getValue(), "password", "after-recovery");
+        var beforeReset = login("family", PASSWORD);
+        assertEquals(1, recoveryDb.sql("UPDATE rf_recovery SET expires=0 WHERE digest=?")
+                .param(Passwords.digest(capture.getValue())).update());
+        passwordPost(new MockHttpSession(), "/api/recovery/finish", reset, 400);
+        mvc.perform(get("/api/me").session(beforeReset)).andExpect(status().isOk());
+        passwords.issue("family");
+        verify(mail, times(2)).sendReset(eq("test@example.org"), capture.capture());
+        reset = Map.of("token", capture.getValue(), "password", "after-recovery");
         passwordPost(new MockHttpSession(), "/api/recovery/finish", reset, 200);
+        mvc.perform(get("/api/me").session(beforeReset)).andExpect(status().isUnauthorized());
         passwordPost(new MockHttpSession(), "/api/recovery/finish", reset, 400);
         login("family", "after-recovery");
         var otherSession = login("owner", PASSWORD);
