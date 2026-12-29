@@ -606,7 +606,14 @@ class ProfileAccessTest {
         for (String path : List.of(list + "/8", list + "/8/summary", list + "/9")) {
             mvc.perform(get(path).session(family).param("month", month.toString())).andExpect(status().isForbidden());
         }
-        store.saveRole(roleId, new AccessStore.RoleInput("Family", Set.of(new AccessStore.Grant("budget", "12"))));
+        var reduced = new AccessStore.RoleInput("Family", Set.of(new AccessStore.Grant("budget", "12")));
+        mvc.perform(withToken(put("/api/admin/roles/" + roleId)
+                        .contentType("application/json").content(json.writeValueAsString(reduced)), admin))
+                .andExpect(status().isOk());
+        mvc.perform(get(detail).session(family).param("month", month.toString()))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(list).session(second).param("month", month.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].attributes.amount_avg").value(999));
         mvc.perform(get(list).session(family).param("month", month.toString())).andExpect(content().string("[]"));
         mvc.perform(get(summary).session(family).param("month", month.toString())).andExpect(status().isForbidden());
     }
