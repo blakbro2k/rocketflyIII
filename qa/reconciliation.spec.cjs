@@ -364,3 +364,5 @@ test('#118 disabled mail directs users to an administrator', async ({page}) => {
   await expect(page.locator('#feedback')).toContainText('Please contact your administrator.');
   await expect(page.locator('#request')).toBeHidden();
 });
+
+require('./statement.cjs')(credentials);
