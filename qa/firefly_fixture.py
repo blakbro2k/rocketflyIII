@@ -17,10 +17,17 @@ class Handler(BaseHTTPRequestHandler):
         snapshot = checking["attributes"]
         snapshot["current_balance"] = str(100 - 8 * sum(d <= snapshot["current_balance_date"] for d in dates))
         shop = {"id": "202", "attributes": {"name": "Shop", "type": "expense"}}
-        if url.path == "/api/v1/accounts/101":
+        if url.path == "/api/v1/accounts/102":
+            data = {"id":"102", "attributes": {**checking["attributes"], "name":"Opening Checking",
+                "current_balance":"100" if query.get("date", ["2025-01-31"])[0] >= "2025-01-01" else "0", "opening_balance":"100", "opening_balance_date":"2025-01-01"}}
+        elif url.path == "/api/v1/accounts/102/transactions":
+            data = []
+        elif url.path == "/api/v1/accounts/101":
             data = checking
         elif url.path == "/api/v1/accounts":
-            data = [a for a in [checking, shop] if query.get("type", ["all"])[0]
+            zero = {"id":"102", "attributes":{**checking["attributes"], "name":"Opening Checking",
+                "current_balance":"100" if query.get("date", ["2025-01-31"])[0] >= "2025-01-01" else "0", "opening_balance":"100", "opening_balance_date":"2025-01-01"}}
+            data = [a for a in [checking, zero, shop] if query.get("type", ["all"])[0]
                     in ("all", a["attributes"]["type"])]
         elif url.path == "/api/v1/accounts/101/transactions":
             data = [{"id": str(i), "attributes": {"transactions": [{

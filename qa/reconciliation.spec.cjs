@@ -9,7 +9,15 @@ test.beforeAll(async ({ request }) => {
     headers: { [csrf.header]: csrf.token },
     data: { ...credentials, token: process.env.SETUP_TOKEN }
   });
-  expect(setup.ok()).toBeTruthy();
+  if (!setup.ok()) {
+    // Playwright restarts its worker after a failure; the disposable app stays initialized.
+    expect(setup.status()).toBe(403);
+    const token = await (await request.get('/api/csrf')).json();
+    await request.post('/login',{form:{...credentials,[token.parameter]:token.token}});
+    const me = await request.get('/api/me');
+    expect(me.ok()).toBeTruthy();
+    expect((await me.json()).username).toBe(credentials.username);
+  }
 });
 
 async function login(page, username) {
@@ -127,7 +135,36 @@ test("#112 review quiet dates and verify only the evidenced period", async ({pag
     expect.soft(Number(result.ledgerOpen)).toBe(month === "01" ? 100 : 92);
     expect.soft(response.request().postDataJSON().end).toBe(period + "-" + cutoff);
     expect.soft(Number(result.bankClose)).toBe(Number(closing));
-    await expect.soft(page.getByText("Ledger debit " + debit, {exact:false}).filter({visible:true}).first()).toBeVisible({timeout:2000});
+    await page.locator("#verification details").evaluate(el => el.open = true);
+    const help = page.getByRole("button", {name:"What does this mean?"});
+    await help.click();
+    const explanation = page.locator("#gap-explanation");
+    await expect(explanation).toBeVisible();
+    await expect(help).toHaveAttribute('aria-expanded','true');
+    if (month === "03") await expect(explanation).toContainText("closing balances match");
+    else await expect(explanation).toContainText("below your bank balance");
+    await help.click();
+    await expect(explanation).toBeHidden();
+    await expect(page.locator("#review-steps")).toContainText("Next steps");
+    await expect(page.locator('#review-actions')).toContainText('statement');
+    if (month === '01') await expect(page.locator('#review-resolution')).toContainText(/compare again/i);
+    else await expect(page.locator('#review-actions')).toContainText('later Firefly entries');
+    const review = page.getByRole("link", {name:"Review unmatched transactions (1)"});
+    await expect(page.locator("#review-entries")).toBeEmpty();
+    await review.click();
+    await expect(page.locator("#audit-view")).toBeHidden();
+    await expect(page.locator("#review-entries").getByText("Ledger debit " + debit, {exact:false})).toBeVisible();
+    await expect(page.locator("#review-entries")).toContainText("Not found");
+    if (month === "03") {
+      await expect(page.locator("#review-entries")).toContainText("after the closing balance date");
+      await page.goBack();
+    } else {
+      await page.getByRole("button", {name:"Back to reconciliation"}).click();
+    }
+    await expect(review).toBeFocused();
+    await expect(page.locator("#closing")).toHaveValue(closing);
+    await expect(page.locator("#csv")).toHaveValue(/quiet\.csv$/);
+    await expect(page.locator("#verification")).toBeVisible();
     const badges = await (await page.request.get("/api/me/reconciliation/matches")).json();
     if (month === "03") {
       expect(badges).toContainEqual(expect.objectContaining({accountId:"101",start:"2025-03-01",through:"2025-03-24"}));
@@ -138,3 +175,161 @@ test("#112 review quiet dates and verify only the evidenced period", async ({pag
     }
   }
 });
+
+const {mutate,previewStatement,compare} = require('./support.cjs');
+
+test('#115 balance evidence, help and mapped posting dates', async ({page}) => {
+  test.setTimeout(60000);
+  await login(page,credentials.username);
+  for (const [csv,reason] of [
+    ['Date,Description,Amount\n2025-01-15,Shop,-5','Your CSV is missing running balances.'],
+    ['Date,Description,Amount,Balance\n2025-01-15,Shop,-5,95\n2025-01-16,Shop,-5,80','inconsistent'],
+    ['Date,Description,Amount,Balance\n2025-01-15,Shop,-5,95\n2025-01-16,Shop,-5,90','']
+  ]) {
+    await previewStatement(page,'101',csv);
+    if (reason) {
+      await expect(page.locator('#balance-reason')).toContainText(reason);
+      await page.getByRole('button',{name:'Compare with Firefly',exact:true}).click();
+      await expect(page.locator('#closing')).toHaveAttribute('required','');
+      expect(await page.locator('#closing').evaluate(el=>el.checkValidity())).toBe(false);
+      await expect(page.locator('#target-summary')).toBeHidden();
+      await expect(page.getByLabel('Balance as of')).toHaveValue('2025-01-31');
+      await expect(page.getByLabel('Closing bank balance (USD)')).toBeVisible();
+      await expect(page.locator('#closing-help')).toContainText('excluding pending transactions');
+      await expect(page.locator('#effective-audit-scope')).toHaveText('Transaction period: January 1, 2025 – January 31, 2025');
+      await expect(page.locator('#verification')).toBeHidden();
+    } else {
+      await expect(page.locator('#balance-reason')).toHaveText('');
+      const result = await compare(page);
+      expect(result.payload.closing).toBe('90.00');
+      expect(result.payload.balanceDate).toBe('2025-01-16');
+    }
+  }
+  const help = page.getByRole('button',{name:'Why am I being asked this?'});
+  await expect(help).toHaveAttribute('title','Why am I being asked this?');
+  await expect(help.locator('svg')).toBeVisible();
+  await expect(help).toHaveText('');
+  await help.click();
+  await expect(help).toHaveAttribute('aria-expanded','true');
+  await expect(page.locator('#balance-info')).toBeVisible();
+  await expect(page.locator('#balance-info')).toContainText('uses your bank’s closing balance to check its calculation');
+  const format = page.locator('#balance-info details p');
+  await expect(format).toBeHidden();
+  await page.locator('#balance-info summary').click();
+  await expect(format).toBeVisible();
+  await expect(format).toContainText('8 decimal places');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#balance-info')).not.toBeVisible();
+  await expect(page.locator('#balance-help')).toBeFocused();
+  await help.press('Enter');
+  await expect(page.locator('#balance-info')).toBeVisible();
+  await help.click();
+  await expect(help).toHaveAttribute('aria-expanded','false');
+  await previewStatement(page,'101','Date,Posting date,Description,Amount\n2025-01-10,2025-01-15,Shop,-5');
+  await expect(page.locator('#balance-date')).toHaveAttribute('min','2025-01-15');
+  await page.fill('#closing','-95.25');
+  await page.fill('#balance-date','2025-01-20');
+  await expect(page.locator('#target-summary')).toContainText('-95.25 on January 20, 2025');
+  const result = await compare(page);
+  expect(result.payload.rows[0].date).toBe('2025-01-15');
+  expect(result.payload.end).toBe('2025-01-20');
+  expect(result.payload.balanceDate).toBe('2025-01-20');
+  expect(result.payload.closing).toBe('-95.25');
+  await page.fill('#closing','0');
+  const zero = await compare(page);
+  expect(zero.payload.closing).toBe('0');
+  expect(Number(zero.body.bankClose)).toBe(0);
+  const csrf = await (await page.request.get('/api/csrf')).json();
+  const invalid = await page.request.post('/api/accounts/101/reconciliation/history',{
+    data:{...result.payload,closing:''},headers:{[csrf.header]:csrf.token}
+  });
+  expect(invalid.status()).toBe(422);
+});
+
+test('#115 opening correction counts initial value once and saves only the cutoff', async ({page}) => {
+  await login(page,credentials.username);
+  await page.goto('/reconciliation.html?month=2025-01');
+  await page.selectOption('#account','102');
+  await page.click('#continue');
+  await expect(page.locator('#opening-range')).toBeVisible();
+  await expect(page.locator('#range-note')).toContainText('2025-01-01');
+  await page.click('#use-next-day');
+  await expect(page.locator('#start')).toHaveValue('2025-01-02');
+  await expect(page.locator('#upload')).toBeVisible();
+  await page.setInputFiles('#csv',{name:'quiet.csv',mimeType:'text/csv',buffer:Buffer.from('Date,Description,Amount\n2025-02-01,Outside,-5')});
+  await page.selectOption('#format','YMD');
+  await page.getByRole('button',{name:'Preview transactions',exact:true}).click();
+  await page.fill('#closing','100');
+  await page.fill('#balance-date','2025-01-20');
+  const result = await compare(page);
+  expect(result.payload.start).toBe('2025-01-02');
+  expect(Number(result.body.bankOpen)).toBe(100);
+  expect(Number(result.body.ledgerOpen)).toBe(100);
+  expect(result.body.outcome).toBe('Reconciled');
+  await expect(page.locator('#verification')).toContainText('Balances after 2025-01-20 remain unverified');
+  await expect(page.locator('#history-list')).toContainText('2025-01-02 through 2025-01-20');
+  const badges = await (await page.request.get('/api/me/reconciliation/matches')).json();
+  expect(badges).toContainEqual({accountId:'102',start:'2025-01-02',through:'2025-01-20',currency:'USD'});
+});
+
+for (const revoked of ['account','utility']) {
+  for (const stage of ['preview','after CSV','repeats']) {
+    test(`#113 ${revoked} revocation during ${stage}`, async ({page,browser}) => {
+      test.setTimeout(45000);
+      await login(page,credentials.username);
+      const name = 'Audit '+revoked+' '+stage;
+      const grants = [{kind:'utility',id:'reconciliation'},{kind:'account',id:'101'},{kind:'account',id:'202'}];
+      await mutate(page.request,'/api/admin/roles','POST',{name,grants});
+      const role = (await (await page.request.get('/api/admin/roles')).json()).find(r=>r.name === name);
+      const username = ('audit-'+revoked+'-'+stage).replaceAll(' ','-');
+      await mutate(page.request,'/api/admin/profiles','POST',{...credentials,username,roleId:role.id});
+      const context = await browser.newContext({baseURL:'http://127.0.0.1:8080'});
+      const viewer = await context.newPage();
+      try {
+        await require('./support.cjs').login(viewer,{...credentials,username});
+        const rows = stage === 'repeats' ? '2025-01-15,Shop,-5\n2025-01-15,Shop,-5' : '2025-01-15,Shop,-5';
+        await previewStatement(viewer,'101','Date,Description,Amount\n'+rows);
+        await viewer.fill('#closing','95');
+        await compare(viewer);
+        // Substituting an ungranted account must never reveal account data.
+        for (const suffix of ['history','counterparties','ledger?start=2025-01-01&end=2025-01-31&tolerance=2']) {
+          expect((await viewer.request.get('/api/accounts/102/reconciliation/'+suffix)).status()).toBe(403);
+        }
+        if (stage === 'repeats') await viewer.locator('#verified-rows input').check();
+        await viewer.click('#guide-continue');
+        await expect(viewer.locator('#audit-tag-status')).toContainText('Audit-');
+        if (stage === 'after CSV') {
+          const downloaded = viewer.waitForEvent('download');
+          await viewer.click('#export-csv');
+          await downloaded;
+        }
+        await mutate(page.request,'/api/admin/roles/'+role.id,'PUT',{name,grants:grants.filter(g=>g.kind !== revoked)});
+        const history = '/api/accounts/101/reconciliation/history';
+        for (const suffix of ['history','counterparties','ledger?start=2025-01-01&end=2025-01-31&tolerance=2']) {
+          const response = await viewer.request.get('/api/accounts/101/reconciliation/'+suffix);
+          expect(response.status()).toBe(403);
+          expect(await response.text()).not.toContain('Shop');
+        }
+        let downloads = 0;
+        viewer.on('download',()=>downloads++);
+        const denied = viewer.waitForResponse(r=>r.status() === 403 && r.url().includes('/reconciliation/'));
+        await viewer.click(stage === 'repeats' ? '#verified-json' : stage === 'after CSV' ? '#export-json' : '#export-csv');
+        await denied;
+        await expect(viewer.locator('#status')).toContainText('Access changed');
+        await expect(viewer.locator('#preview')).toBeHidden();
+        await expect(viewer.locator('#history-list')).toBeEmpty();
+        await expect(viewer.locator('#account option')).toHaveCount(0);
+        expect(downloads).toBe(0);
+        await mutate(page.request,'/api/admin/roles/'+role.id,'PUT',{name,grants});
+        // Old selections stay invalid. Reopening must request fresh data.
+        await expect(viewer.locator('#preview')).toBeHidden();
+        await previewStatement(viewer,'101','Date,Description,Amount\n2025-01-15,Shop,-5');
+        await viewer.fill('#closing','95');
+        await compare(viewer);
+        await expect(viewer.locator('#guide-files')).toBeHidden();
+        await expect(viewer.locator('#guide-continue')).toBeVisible();
+        expect((await viewer.request.get(history)).ok()).toBeTruthy();
+      } finally { await context.close(); }
+    });
+  }
+}

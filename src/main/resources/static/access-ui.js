@@ -14,6 +14,7 @@ export async function api(path, method = "GET", body) {
     throw new Error("Please sign in.");
   }
   if (!response.ok) {
+    if (response.status === 403) globalThis.document?.dispatchEvent?.(new Event("rocketfly:access-denied"));
     const messages = {400: "Check the values and try again.", 403: "Access denied.", 409: "This name is already used, or the role is assigned to a profile."};
     throw Object.assign(new Error(messages[response.status] || "The request failed. Try again."), {status:response.status});
   }

@@ -25,3 +25,21 @@ Changes to QA, the exporter and Maven configuration trigger additional checks. A
 - For a browser failure, inspect the first failing locator and the synthetic server log. Reproduce at the indicated viewport before changing expectations.
 
 The currency tests exercise current display preferences and exact exports. Firefly-defined precision and symbols remain tracked in #69.
+
+## Release regression gates
+
+- **#114:** `real-import.spec.cjs` uses the same disposable stack as `integration.sh`.
+  It imports actual browser downloads, checks partial standard batches and one missing
+  occurrence among three identical purchases, verifies tags and dated balances, submits
+  completion concurrently from two sessions, and rejects stale evidence after a ledger change.
+- **#115:** `reconciliation.spec.cjs` checks missing, inconsistent and reliable running
+  balances, signed and zero manual evidence, the help dialog, mapped posting dates,
+  server rejection of blank evidence, and an opening-date correction with a partial cutoff.
+- **#113:** the browser suite revokes either account or utility access from a separate
+  admin session before downloads, after a CSV download, and during repeat review.
+  Denied rechecks clear the preview and download receipts. Restoring access requires a
+  fresh page, statement and comparison. Files already downloaded remain on the user's computer.
+
+Run these checks through the existing Docker distribution and Extended QA workflows.
+The real-import test is invoked by `integration.sh`, not by the fixture-backed browser command.
+No production connection, statement or workflow change is required.

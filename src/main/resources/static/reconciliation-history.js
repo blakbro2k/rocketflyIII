@@ -1,5 +1,4 @@
 import {amount, displayMoney} from "./bank-csv.js";
-import {guideStatus} from "./reconciliation-guide.js";
 import {renderFindings} from "./reconciliation-findings.js";
 import { api } from "./access-ui.js";
 
@@ -7,6 +6,13 @@ const byId = id => document.getElementById(id);
 const endpoint = id => "/api/accounts/" + encodeURIComponent(id) + "/reconciliation/history";
 const money = value => value == null ? "Unavailable" : String(value).replace(/(\.\d\d.*?)0+$/, "$1");
 let request = 0;
+
+export function invalidateHistory() {
+  request++;
+  byId("last-check").textContent = "";
+  byId("history-list").replaceChildren();
+  byId("history").hidden = true;
+}
 
 export async function loadHistory() {
   const id = byId("account").value, version = ++request;
@@ -67,14 +73,44 @@ export function balanceDates(start, closing, openingDate) {
     : dates;
 }
 
-export async function verify(bank, comparison, options, current, selection) {
+export function bindHelp(button, content) {
+  function toggle(open) {
+    content.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+  }
+  toggle(false);
+  button.onclick = () => toggle(content.hidden);
+  button.onkeydown = content.onkeydown = event => {
+    if (event.key === "Escape" && !content.hidden) {
+      toggle(false);
+      button.focus();
+    }
+  };
+}
+
+function nextSteps(guidance, later) {
+  const steps = byId("review-steps");
+  const actions = byId("review-actions");
+  const messages = [...(guidance?.actions || [])];
+  if (later) messages.push("Check later Firefly entries against a statement covering the rest of the period.");
+  byId("review-evidence").textContent = guidance?.outcome || "";
+  actions.replaceChildren(...messages.map(message => {
+    const p = document.createElement("p");
+    p.textContent = message;
+    return p;
+  }));
+  byId("review-resolution").textContent = guidance?.expectedResolution || "";
+  steps.hidden = !guidance && !later && byId("ledger-only").hidden;
+}
+
+export async function verify(bank, comparison, options, current, selection, review) {
   const panel = byId("verification");
   panel.hidden = false;
   panel.className = "pending";
   panel.textContent = "Checking transactions and balances against Firefly III…";
-  const rows = bank.map(({line,date,amount,description}) => {
+  const rows = bank.map(({line,date,amount,description,repeat}) => {
     const journal = comparison.journals.get(line) ?? null;
-    return {date, amount, description:journal ? description : "", journal, possible:comparison.possibleLines.has(line)};
+    return {date, amount, repeat, description:journal ? description : "", journal, possible:comparison.possibleLines.has(line)};
   });
   try {
     const {requestedEnd, ...verificationOptions} = options;
@@ -120,8 +156,18 @@ export async function verify(bank, comparison, options, current, selection) {
     }
     const adjustment = metric("Net adjustment");
     const discrepancy = metric("Projected closing balance discrepancy");
+    const help = byId("balance-help").cloneNode(true);
+    help.id = "gap-help";
+    help.title = "What does this mean?";
+    help.setAttribute("aria-label", help.title);
+    help.setAttribute("aria-controls", "gap-explanation");
+    const explanation = document.createElement("p");
+    explanation.id = "gap-explanation";
+    bindHelp(help, explanation);
+    discrepancy.row.firstChild.append(help);
     const openingNote = document.createElement("small");
     const units = value => amount(String(value).replace(/(\.\d{8})0+$/, "$1"));
+    const later = comparison.unmatched.some(entry => entry.date > options.balanceDate);
     function updateProjection() {
       const open = check.bankOpen == null ? null : units(check.bankOpen);
       const currentOpen = check.ledgerOpen == null ? null : units(check.ledgerOpen);
@@ -135,60 +181,64 @@ export async function verify(bank, comparison, options, current, selection) {
       adjustment.row.title = "Selected transactions through the closing balance date";
       discrepancy.value.textContent = gap == null ? "Unavailable" : options.currency + " " + displayMoney(gap);
       discrepancy.row.className = "balance-metric" + (gap == null ? "" : gap === 0n ? " balance-gap-zero" : " balance-gap-nonzero");
+      const assumption = correction ? "selected imports and the suggested opening balance correction" : "selected imports";
+      explanation.textContent = gap == null
+        ? "Both closing balances are needed to calculate the difference."
+        : gap === 0n
+          ? "The projected closing balances match. A zero difference alone doesn’t confirm that all transactions match."
+          : "After " + assumption + ", Firefly III would still be " + options.currency + " " +
+            displayMoney(gap < 0n ? -gap : gap) + (gap > 0n ? " below" : " above") +
+            " your bank balance on " + options.balanceDate + ".";
       openingNote.textContent = correction ? "Projection assumes a manual opening balance correction of " + options.currency + " " + displayMoney(correction) + ". No opening balance change is included in the export." : "";
     }
     updateProjection();
-    details.append(balances, date, adjustment.row, discrepancy.row, openingNote);
+    details.append(balances, date, adjustment.row, discrepancy.row, explanation, openingNote);
     const counts = document.createElement("p");
     counts.textContent = byId("comparison-status").textContent;
     details.append(counts);
     byId("comparison-status").textContent = "";
     panel.append(details);
     if (matched) {
-      line(bank.length + " bank transactions matched. Nothing to import.");
+      review.prepare(comparison.unmatched, options, check);
+      line(check.guidance.expectedResolution);
+      if (later) nextSteps(null, true);
       byId("comparison-status").textContent = "";
       if (options.balanceDate < requestedEnd) {
         const info = document.createElement("small");
-        info.textContent = "Later transactions were reviewed through " + requestedEnd + ". Balances after " + options.balanceDate + " remain unverified.";
+        info.textContent = "Later transactions were reviewed through " + requestedEnd + ". Balances after " + options.balanceDate + " remain unverified. Use a later closing balance to verify the full period.";
         panel.append(info);
       }
       loadHistory();
       return;
     }
     if (check.noOpening && !byId("status").dataset.zeroStart) line("No Firefly opening balance entry found. Check the starting balance.");
-    if (check.ledgerOpen == null || check.ledgerClose == null) line("Firefly could not provide both dated balances in this currency.");
     loadHistory();
     try {
       const f = renderFindings(byId("findings"),bank,check,options,selection,comparison);
-      if (!f) return;
+      review.prepare(comparison.unmatched, options, check, f?.extra);
+      if (!f) { nextSteps(null, false); return; }
       const notify = selection.notify;
       selection.notify = () => { notify?.(); updateProjection(); };
-      panel.className = guideStatus(check,f);
-      if ((f.opening || f.extra.length || f.residual) && check.difference != null && Number(check.difference) !== 0) {
-        title.textContent = "Firefly III is " + options.currency + " " + money(check.difference.replace(/^-/, "")) +
-          (check.difference.startsWith("-") ? " above" : " below") + " your bank balance on " + options.balanceDate + ".";
-      } else {
-        title.textContent = "Review required";
-      }
-      if (f.missing.length) {
-        const missing = "Firefly III is missing " + f.missing.length +
-          (f.missing.length === 1 ? " transaction." : " transactions.");
-        if (panel.className === "pending" && !f.possible && !f.boundary && !f.opening && !f.extra.length) title.textContent = missing;
-        else line(missing);
-      }
-      if (f.possible) line(f.possible + " possible matches need review.");
-      if (f.extra.length) line("Firefly transactions without a CSV match · " + f.extra.length);
-      if (check.bankClose == null) line("Transactions only. No bank balance was verified.");
+      const guidance = check.guidance;
+      panel.className = guidance.severity === "error" ? "discrepancy" : "pending";
+      title.textContent = check.difference != null && units(check.difference) !== 0n
+        ? "Firefly III is " + options.currency + " " + displayMoney(units(check.difference.replace(/^-/, ""))) +
+          (check.difference.startsWith("-") ? " above" : " below") + " your bank balance on " + options.balanceDate + "."
+        : "Review required";
+      nextSteps(guidance, later);
       panel.append(details);
-      // Dated findings exclude later entries. Keep those visible in the full-period list.
-      if (comparison.unmatched.length <= 10 && comparison.unmatched.every(e => e.date <= options.balanceDate))
-        byId("ledger-only").hidden = true;
     } catch {
       byId("findings").hidden = true;
       byId("export-panel").hidden = true;
+      review.prepare(comparison.unmatched, options, check);
+      nextSteps(null, false);
       line("Detailed findings unavailable. Review the individual entries below.");
     }
   } catch (error) {
-    if (current()) panel.textContent = verificationError(error);
+    if (current()) {
+      review.prepare(comparison.unmatched, options, {});
+      nextSteps(null, false);
+      panel.textContent = verificationError(error);
+    }
   }
 }
