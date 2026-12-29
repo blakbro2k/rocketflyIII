@@ -131,10 +131,14 @@
           <a href="#account">Review account and dates</a>
         </div>
         <div id="verification" hidden role="status"></div>
+        <section id="review-steps">
+          <h3>Next steps</h3>
+          <p><strong id="review-evidence"></strong>Check the unmatched entries against your bank statement. If your CSV is incomplete, upload a corrected file. If Firefly III has an error, correct it there.</p>
+          <a id="ledger-only" href="#transaction-review" hidden></a>
+        </section>
         <section id="findings" hidden aria-label="Reconciliation findings"></section>
         <p role="status" id="comparison-status"></p>
         <details id="possible-matches" hidden><summary></summary><p>These bank rows may already be in Firefly. Compare each row with the listed Firefly entry to see whether they are the same transaction.</p><ul></ul></details>
-        <a id="ledger-only" href="#transaction-review" hidden></a>
         <section id="export-panel" hidden>
           <label>Audit short name (1–20 letters, digits or hyphens) <input id="audit-name" maxlength="20" pattern="[A-Za-z0-9-]{1,20}" autocomplete="off"></label>
           <p class="muted">Suggested from the selected account. You can customize it before downloading.</p>

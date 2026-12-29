@@ -127,8 +127,25 @@ export async function verify(bank, comparison, options, current, selection, revi
     }
     const adjustment = metric("Net adjustment");
     const discrepancy = metric("Projected closing balance discrepancy");
+    const help = byId("balance-help").cloneNode(true);
+    help.id = "gap-help";
+    help.removeAttribute("aria-haspopup");
+    help.title = "What does this mean?";
+    help.setAttribute("aria-label", help.title);
+    help.setAttribute("aria-controls", "gap-explanation");
+    help.setAttribute("aria-expanded", "false");
+    const explanation = document.createElement("p");
+    explanation.id = "gap-explanation";
+    explanation.hidden = true;
+    help.onclick = () => {
+      explanation.hidden = !explanation.hidden;
+      help.setAttribute("aria-expanded", String(!explanation.hidden));
+    };
+    discrepancy.row.firstChild.append(help);
     const openingNote = document.createElement("small");
     const units = value => amount(String(value).replace(/(\.\d{8})0+$/, "$1"));
+    const unmatchedThroughClose = comparison.unmatched.filter(entry => entry.date <= options.balanceDate);
+    const unmatchedNet = unmatchedThroughClose.reduce((total, entry) => total + units(entry.amount), 0n);
     function updateProjection() {
       const open = check.bankOpen == null ? null : units(check.bankOpen);
       const currentOpen = check.ledgerOpen == null ? null : units(check.ledgerOpen);
@@ -142,10 +159,23 @@ export async function verify(bank, comparison, options, current, selection, revi
       adjustment.row.title = "Selected transactions through the closing balance date";
       discrepancy.value.textContent = gap == null ? "Unavailable" : options.currency + " " + displayMoney(gap);
       discrepancy.row.className = "balance-metric" + (gap == null ? "" : gap === 0n ? " balance-gap-zero" : " balance-gap-nonzero");
+      const explains = gap && unmatchedNet === -gap && unmatchedThroughClose.length === comparison.unmatched.length;
+      byId("review-evidence").textContent = explains
+        ? (unmatchedThroughClose.length === 1 ? "The unmatched entry accounts" : "The unmatched entries together account") +
+          " for the " + options.currency + " " + displayMoney(gap < 0n ? -gap : gap) + " difference. "
+        : "";
+      const assumption = correction ? "selected imports and the suggested opening balance correction" : "selected imports";
+      explanation.textContent = gap == null
+        ? "Both closing balances are needed to calculate the difference."
+        : gap === 0n
+          ? "The projected closing balances match. A zero difference alone doesn’t confirm that all transactions match."
+          : "After " + assumption + ", Firefly III would still be " + options.currency + " " +
+            displayMoney(gap < 0n ? -gap : gap) + (gap > 0n ? " below" : " above") +
+            " your bank balance on " + options.balanceDate + ".";
       openingNote.textContent = correction ? "Projection assumes a manual opening balance correction of " + options.currency + " " + displayMoney(correction) + ". No opening balance change is included in the export." : "";
     }
     updateProjection();
-    details.append(balances, date, adjustment.row, discrepancy.row, openingNote);
+    details.append(balances, date, adjustment.row, discrepancy.row, explanation, openingNote);
     const counts = document.createElement("p");
     counts.textContent = byId("comparison-status").textContent;
     details.append(counts);

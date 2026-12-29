@@ -135,6 +135,16 @@ test("#112 review quiet dates and verify only the evidenced period", async ({pag
     expect.soft(Number(result.ledgerOpen)).toBe(month === "01" ? 100 : 92);
     expect.soft(response.request().postDataJSON().end).toBe(period + "-" + cutoff);
     expect.soft(Number(result.bankClose)).toBe(Number(closing));
+    await page.locator("#verification details").evaluate(el => el.open = true);
+    const help = page.getByRole("button", {name:"What does this mean?"});
+    await help.click();
+    const explanation = page.locator("#gap-explanation");
+    await expect(explanation).toBeVisible();
+    if (month === "03") await expect(explanation).toContainText("closing balances match");
+    else await expect(explanation).toContainText("below your bank balance");
+    await help.click();
+    await expect(explanation).toBeHidden();
+    await expect(page.locator("#review-steps")).toContainText("Next steps");
     const review = page.getByRole("link", {name:"Review unmatched transactions (1)"});
     await expect(page.locator("#review-entries")).toBeEmpty();
     await review.click();

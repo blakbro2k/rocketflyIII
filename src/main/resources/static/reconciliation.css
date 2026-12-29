@@ -163,9 +163,9 @@
 .balance-metric { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; }
 .balance-metric strong { margin-left: auto; font-variant-numeric: tabular-nums; }
 #verification .balance-gap-zero { color: #176b36; }
-#verification .balance-gap-nonzero { color: #a12626; }
+#verification .balance-gap-nonzero { color: #a12626; font-weight: 700; }
 #verification.discrepancy .balance-gap-zero { color: #c6ffda; }
-#verification.discrepancy .balance-gap-nonzero { color: white; }
+#verification.discrepancy .balance-gap-nonzero { background: white; border-radius: .35rem; padding-inline: .5rem; }
 #findings button, #findings > a, #opening-check button, #opening-range button { margin: .45rem .6rem .45rem 0; }
 #opening-check, #opening-range { background: #fff4ce; padding: 1rem; border-radius: .45rem; }
 #findings small { display: block; overflow-wrap: anywhere; }
@@ -192,7 +192,7 @@
 }
 #target-balance p, #export-panel p { margin-block: .5rem; }
 #target-balance summary, #export-panel summary, #verification summary { cursor: pointer; padding-block: .6rem; }
-#target-balance #balance-help {
+#target-balance #balance-help, #verification #gap-help {
   display: inline-grid;
   place-items: center;
   vertical-align: middle;
@@ -205,8 +205,8 @@
   box-shadow: none;
   cursor: pointer;
 }
-#balance-help:hover svg { transform: scale(1.1); }
-#balance-help:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+:is(#balance-help, #gap-help):hover svg { transform: scale(1.1); }
+:is(#balance-help, #gap-help):focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
 #balance-info { box-sizing: border-box; width: min(30rem, 92vw); max-height: 85vh; overflow: auto; }
 #balance-info h3 { margin-top: 0; }
 
@@ -234,3 +234,9 @@
 #mapping-review small { color: #922d12; display: block; }
 #mapping-review [data-line] input, #mapping-review select { margin-bottom: .5rem; }
 #mapping-review [role=status] { font-weight: 700; }
+
+.balance-metric { align-items: center; }
+#gap-explanation { background: white; color: #152342; padding: .75rem; border-radius: .35rem; }
+#gap-help[aria-expanded="true"] svg { fill: currentColor; stroke: white; }
+#gap-help[aria-expanded="true"] svg circle:last-child { fill: white; }
+#review-steps:has(#ledger-only[hidden]) { display: none; }
