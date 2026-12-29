@@ -355,3 +355,12 @@ test('#69 custom balances survive refresh, missing metadata and recovery', async
   await expect(groups).toContainText(/-Token\s*12\.35/);
   await expect(page.locator('#currency-warning')).toBeHidden();
 });
+
+test('#118 disabled mail directs users to an administrator', async ({page}) => {
+  await page.goto('/login');
+  await expect(page.getByRole('link',{name:'Forgot password?'})).toHaveCount(0);
+  await expect(page.locator('main')).toContainText('Please contact your administrator.');
+  await page.goto('/recover.html');
+  await expect(page.locator('#feedback')).toContainText('Please contact your administrator.');
+  await expect(page.locator('#request')).toBeHidden();
+});

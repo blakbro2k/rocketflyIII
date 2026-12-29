@@ -1,0 +1,30 @@
+services:
+  inbox:
+    image: axllent/mailpit:v1.27.0
+    environment:
+      MP_SMTP_TLS_CERT: /tls/test.crt
+      MP_SMTP_TLS_KEY: /tls/test.key
+      MP_SMTP_REQUIRE_STARTTLS: "true"
+    volumes:
+      - "${RECOVERY_TLS:?}/test.crt:/tls/test.crt:ro"
+      - "${RECOVERY_TLS:?}/test.key:/tls/test.key:ro"
+    ports: ["127.0.0.1:18085:8025"]
+  recovery:
+    image: ${RECOVERY_IMAGE:?}
+    pull_policy: never
+    environment:
+      FIREFLY_BASE_URL: http://unused.invalid
+      FIREFLY_API_TOKEN: synthetic
+      RF_MAIL_HOST: inbox
+      RF_MAIL_PORT: 1025
+      RF_MAIL_FROM: robot@example.test
+      RF_PUBLIC_URL: https://127.0.0.1:18084
+      SERVER_SSL_ENABLED: "true"
+      SERVER_SSL_KEY_STORE: file:/tls/server.p12
+      SERVER_SSL_KEY_STORE_PASSWORD: disposable
+      SERVER_SSL_KEY_STORE_TYPE: PKCS12
+      JAVA_TOOL_OPTIONS: "-Djavax.net.ssl.trustStore=/tls/trust.p12 -Djavax.net.ssl.trustStorePassword=disposable"
+    volumes:
+      - "${RECOVERY_TLS:?}/server.p12:/tls/server.p12:ro"
+      - "${RECOVERY_TLS:?}/trust.p12:/tls/trust.p12:ro"
+    ports: ["127.0.0.1:18084:8080"]
