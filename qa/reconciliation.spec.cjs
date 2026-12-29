@@ -178,6 +178,8 @@ test("#112 review quiet dates and verify only the evidenced period", async ({pag
 
 const {mutate,previewStatement,compare} = require('./support.cjs');
 
+require('./dashboard.cjs')(credentials);
+
 test('#115 balance evidence, help and mapped posting dates', async ({page}) => {
   test.setTimeout(60000);
   await login(page,credentials.username);
