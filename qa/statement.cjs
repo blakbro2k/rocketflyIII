@@ -38,6 +38,7 @@ module.exports = credentials => {
     await login(page,credentials);
     await previewStatement(page,101,'Date,Description,Amount,Balance\n2025-01-01,Shop,-10,90\n2025-01-02,Bakery,-5,85\n2025-01-03,Removed,-2,83');
     await compare(page);
+    await page.check("#map-accounts");
     const first = page.locator('#mapping-review [data-line="2"]');
     await expect(first.locator('select')).toHaveValue('202');
     await first.locator('select').selectOption('new');

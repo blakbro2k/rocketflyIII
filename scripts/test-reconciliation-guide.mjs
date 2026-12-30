@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {openingRange,validCutoff,targetBalance,guideSteps,guideStatus,setupGuide} from "../src/main/resources/static/reconciliation-guide.js";
-import {projectImport,investigate} from "../src/main/resources/static/reconciliation-findings.js";
+import {investigate} from "../src/main/resources/static/reconciliation-findings.js";
 
 test("A CSV target keeps its own date unless a posted amount and date override it", () => {
   const csv = {value:"450.70",date:"2025-02-17"};
@@ -22,7 +22,6 @@ test("A fully explained shortfall is pending until a new verified comparison", (
   const check = {outcome:"Unreconciled",bankOpen:"100",ledgerOpen:"100",bankClose:"75",ledgerClose:"100",difference:"-25",ledger:[]};
   const f = investigate([{date:"2025-02-01",amount:"-25",line:2,currency:"USD",description:"Test"}],check,
     {start:"2025-02-01",end:"2025-02-10",balanceDate:"2025-02-01",tolerance:2});
-  assert.equal(projectImport(check,{net:-2500000000n}).gap,0n);
   assert.equal(guideStatus(check,f),"pending");
   assert.equal(guideStatus(check,{...f,residual:1n}),"discrepancy");
   assert.equal(guideStatus({outcome:"Matched through CSV"},{}),"verified");

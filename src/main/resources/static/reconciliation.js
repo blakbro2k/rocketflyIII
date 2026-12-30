@@ -41,10 +41,12 @@ document.getElementById("existing-start").onclick = () => {
 };
 document.getElementById("retry-opening").onclick = () => form.requestSubmit();
 
+const scopePicker = document.getElementById("scope");
 let revision = 0;
 form.addEventListener("input", () => {
   revision++;
-  end.min = start.value;
+  start.disabled = scopePicker.value === "all";
+  end.min = start.disabled ? "" : start.value;
   openingCheck.hidden = true;
   openingWarning.hidden = true;
   upload.hidden = true;
@@ -64,10 +66,20 @@ form.addEventListener("submit", async event => {
   delete status.dataset.zeroStart;
   status.textContent = "Checking account and dates…";
   try {
-    const dates = new URLSearchParams({start: start.value, end: end.value});
+    const dates = new URLSearchParams({start: start.disabled ? end.value : start.value, end: end.value});
     const audit = await api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation?" + dates);
     if (current !== revision) return;
-    status.textContent = account.selectedOptions[0].text + " · " + audit.start + " through " + audit.end;
+    if (start.disabled) {
+      const first = audit.openingDate?.slice(0,10);
+      if (!first || first > end.value) {
+        status.textContent = first ? "Choose an end date on or after " + first + "." :
+          "No opening date found. Choose a specific date range to continue.";
+        next.disabled = false;
+        return;
+      }
+      start.value = first;
+    }
+    status.textContent = account.selectedOptions[0].text + " · " + start.value + " through " + audit.end;
     if (!audit.openingDate) {
       openingCheck.hidden = false;
       byId("opening-help").hidden = true;
@@ -436,6 +448,12 @@ function renderPage() {
       const outcome = document.createElement("div");
       outcome.textContent = comparison.results.get(row.line);
       cell.append(outcome);
+      const balance = comparison.running?.get(row.line);
+      if (balance != null) {
+        const running = document.createElement("small");
+        running.textContent = "Calculated balance · " + formatAmount(balance,account.selectedOptions[0].dataset.currency);
+        cell.append(running);
+      }
     }
     Array.from(tr.cells).forEach((field, index) => {
       field.dataset.label = headings[index].textContent;
@@ -702,9 +720,15 @@ function prepareExport(bank, params, tolerance, accounts, history) {
   const suggestions = mappingSuggestions(bank.filter(row=>missingLines.has(row.line)),history,accounts);
   prepareMappings(candidates,suggestions,index);
   const review = mappingReview(byId("mapping-review"),accounts,index,suggestions,update,shown);
+  const mappingToggle = byId("map-accounts");
+  mappingToggle.checked = !!report.mapped;
+  mappingToggle.onchange = () => {
+    report.mapped = mappingToggle.checked;
+    update();
+  };
   const previous = report.receipt;
   const restored = resumeBatch(previous, scope(comparison.results),
-    report.rows, owner, !standard, auditTag);
+    report.rows, owner, !standard, auditTag, !!report.mapped);
   report.receipt = restored;
   let guide;
   byId("export-again").onclick = () => {
@@ -750,19 +774,21 @@ function prepareExport(bank, params, tolerance, accounts, history) {
   const list = byId("export-rows");
   const buttons = [byId("export-csv"), byId("export-json")];
   const selection = {notify:null};
+  selection.running = values => {
+    comparison.running = new Map(bank.map((row,i)=>[row.line,values[i]]));
+    renderPage();
+  };
   let selectionVersion = 0;
 
   function update(keepFocus=false) {
     selectionVersion++;
     byId("export-status").textContent = "";
-    const net = [...approved].reduce((sum,row) => sum + row.amount, 0n);
-    byId("verified-count").textContent = approved.size + " of " + held +
-      " missing repeats selected · Net change " + shown(net);
-    selection.count = approved.size + selected.size;
-    selection.unresolved = review(candidates.filter(row=>selected.has(row) || approved.has(row)),keepFocus);
-    selection.net = [...selected].reduce((total,row) => total + row.amount,net);
-    selection.netThrough = cutoff => [...selected, ...approved]
-      .filter(row => row.date <= cutoff).reduce((total,row) => total + row.amount,0n);
+    byId("verified-count").textContent = approved.size + " of " + held + " missing repeats selected";
+    const chosen = [...selected,...approved];
+    selection.count = chosen.length;
+    byId("account-options").hidden = !report.mapped;
+    selection.unresolved = report.mapped ? review(chosen,keepFocus) : 0;
+    selection.movements = chosen.map(row=>({date:row.date,amount:displayMoney(row.amount)}));
     selection.approved = approved.size;
     selection.notify?.();
     if (guide) {
@@ -817,7 +843,7 @@ function prepareExport(bank, params, tolerance, accounts, history) {
   return selection;
 
   async function download(ext, verified) {
-    const version = comparisonVersion, selection = selectionVersion;
+    const version = comparisonVersion, revision = selectionVersion;
     if (verified === standard) return;
     const rows = report.rows.filter(row => (verified ? approved : selected).has(row));
     if (!rows.length || selection.unresolved || (verified && !groups.length)) return;
@@ -825,10 +851,10 @@ function prepareExport(bank, params, tolerance, accounts, history) {
       const endpoint = "/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/ledger?";
       const [ledger, permitted] = await Promise.all([
         api(endpoint + params),
-        api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/counterparties")
+        report.mapped ? api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/counterparties") : []
       ]);
-      if (version !== comparisonVersion || selection !== selectionVersion) return;
-      if (mappingProblems(rows,directory(permittedAccounts(permitted,owner.id))).size) {
+      if (version !== comparisonVersion || revision !== selectionVersion) return;
+      if (report.mapped && mappingProblems(rows,directory(permittedAccounts(permitted,owner.id))).size) {
         report.receipt = null;
         clearComparison();
         renderPage();
@@ -849,8 +875,8 @@ function prepareExport(bank, params, tolerance, accounts, history) {
       }
       if (!auditTag) { await resolveTag(); byId("export-status").textContent = "Review the audit tag, then download again."; return; }
       if (await resolveTag()) { byId("export-status").textContent = "Audit tag changed. Review it and download again."; return; }
-      if (version !== comparisonVersion || selection !== selectionVersion) return;
-      const files = importFiles(rows, owner, verified, auditTag);
+      if (version !== comparisonVersion || revision !== selectionVersion) return;
+      const files = importFiles(rows, owner, verified, auditTag, !!report.mapped);
       tagLocked = true; byId("audit-name").disabled = true;
       const url = URL.createObjectURL(new Blob([files[ext]], {
         type:ext === "csv" ? "text/csv;charset=utf-8" : "application/json"

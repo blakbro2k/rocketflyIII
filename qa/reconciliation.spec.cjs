@@ -49,6 +49,7 @@ for (const width of [1280, 390]) {
     await page.selectOption("#format", "YMD");
     await page.getByRole("button", {name:"Preview transactions"}).click();
     await page.getByRole("button", {name:"Compare with Firefly"}).click();
+    await page.check('#map-accounts');
     await expect(page.locator('#mapping-review [data-line="2"] select')).toHaveValue("202");
     await expect(page.locator("#guide-continue")).toBeDisabled();
     await page.selectOption('#mapping-review [data-line="3"] select', "new");
@@ -377,6 +378,7 @@ test('partial statement keeps the first-day seed and projects selected imports o
   await login(page,credentials.username);
   await page.goto('/reconciliation.html?month=2025-01');
   await page.selectOption('#account','102');
+  await page.selectOption('#scope','all');
   await page.click('#continue');
   await expect(page.locator('#upload')).toBeVisible();
   await expect(page.locator('#opening-check')).toBeHidden();
@@ -393,6 +395,9 @@ test('partial statement keeps the first-day seed and projects selected imports o
   expect(Number(body.ledgerOpen)).toBe(100);
   expect(Number(body.bankOpen)).toBe(107);
   expect(body.additional).toBe(0);
+  expect(body.running.map(Number)).toEqual([90,85]);
+  await expect(page.locator('#rows')).toContainText('Calculated balance');
+  await expect(page.locator('#account-options')).toBeHidden();
   expect(body.guidance.actions.join(' ')).toContain('omitted transactions');
   const cells = page.locator('#verification .balance-grid span');
   await expect(cells.nth(7)).toContainText('100.00');

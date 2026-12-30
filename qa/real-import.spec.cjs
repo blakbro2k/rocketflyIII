@@ -58,7 +58,7 @@ test('#114 browser files survive partial imports, repeats and stale verification
   // Map and export only Shop first: Bakery must remain after the partial import.
   await page.locator('#export-review summary').click();
   await page.locator('#export-rows input').last().uncheck();
-  await page.selectOption('#mapping-review [data-line="2"] select', expenses.Shop);
+  await expect(page.locator('#map-accounts')).not.toBeChecked();
   const tags = new Set();
   async function importDownloads(verified, expectedDescriptions, expectedBalance) {
     await page.click('#guide-continue');
@@ -78,6 +78,7 @@ test('#114 browser files survive partial imports, repeats and stale verification
     for (const row of rows) tags.add(row.fields.at(-1));
     expect(tags.size).toBe(1);
     const config = JSON.parse(content.json);
+    if (expectedBalance === 85) expect(config.roles).not.toContain('opposing-name');
     expect(config.duplicate_detection_method).toBe(verified ? 'none' : 'classic');
     expect(rows.map(r=>r.fields[2]).sort()).toEqual(expectedDescriptions.sort());
     // Execute the external importer on the exact downloaded files.
@@ -97,6 +98,7 @@ test('#114 browser files survive partial imports, repeats and stale verification
   await compare(page);
   await expect(page.locator('#export-rows input')).toHaveCount(1);
   await expect(page.locator('#export-rows')).toContainText('Bakery');
+  await page.check('#map-accounts');
   await page.selectOption('#mapping-review [data-line="6"] select',expenses.Bakery);
   await importDownloads(false,['Bakery'],80);
   await compare(page);

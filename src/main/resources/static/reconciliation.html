@@ -22,6 +22,7 @@
       <p>Choose the dates to check. Both dates are included.</p>
     <form id="audit">
       <label>Firefly account <select id="account" required></select></label>
+      <label>Audit scope <select id="scope"><option value="window">Specific date range</option><option value="all">Entire account history</option></select></label>
       <label>Start date <input type="date" id="start" required></label>
       <label>End date <input type="date" id="end" required></label>
       <button id="continue" disabled>Continue to bank CSV</button>
@@ -157,11 +158,13 @@
             <p id="verified-count" role="status"></p>
           </section>
           <section id="mapping-section" hidden>
-            <h3>Opposing accounts</h3>
+            <label class="check-row"><input type="checkbox" id="map-accounts"> Assign opposing accounts (optional)</label>
+            <p>Leave unchecked to omit opposing accounts and keep the original descriptions.</p>
+            <div id="account-options" hidden>
             <p>Review the account on the other side of each selected transaction. Choose an existing account or enter a new name for the importer. Bank descriptions stay unchanged.</p>
             <p>For transfers, check the other account first to avoid importing both sides. Search by name or ID to narrow the first 60 results.</p>
             <p id="mapping-history"></p>
-            <div id="mapping-review"></div>
+            <div id="mapping-review"></div></div>
           </section>
           <div id="guide-files" hidden>
             <p id="export-help">Download both files and import them together in Firefly III Data Importer with duplicate detection enabled.</p>

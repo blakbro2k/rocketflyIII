@@ -1,6 +1,6 @@
 import { formatAmount } from "./currency.js";
 import {amount, displayMoney} from "./bank-csv.js";
-import {renderFindings, projectImport} from "./reconciliation-findings.js";
+import {renderFindings} from "./reconciliation-findings.js";
 import { api } from "./access-ui.js";
 
 const byId = id => document.getElementById(id);
@@ -119,6 +119,7 @@ export async function verify(bank, comparison, options, current, selection, revi
     const {requestedEnd, ...verificationOptions} = options;
     const check = await api(endpoint(byId("account").value), "POST", {...verificationOptions,rows});
     if (!current()) return;
+    selection.running(check.running);
     const title = document.createElement("strong");
     const matched = check.outcome === "Reconciled" || check.outcome === "Matched through CSV";
     title.textContent = matched ? "Transactions and balances verified from " + options.start + " through " + options.balanceDate + "."
@@ -173,9 +174,32 @@ export async function verify(bank, comparison, options, current, selection, revi
     const units = value => amount(String(value).replace(/(\.\d{8})0+$/, "$1"));
     const later = comparison.unmatched.some(entry => entry.date > options.balanceDate);
     const shown = n => formatAmount(displayMoney(n), options.currency);
-    function updateProjection() {
-      const net = selection.netThrough?.(options.balanceDate) ?? 0n;
-      const {close, gap} = projectImport(check, {net}) ?? {};
+    let requestId = 0;
+    async function updateProjection() {
+      const id = ++requestId;
+      let result;
+      if (selection.count) {
+        balances.children[11].textContent = adjustment.value.textContent = discrepancy.value.textContent = "…";
+        explanation.textContent = "Calculating selected imports…";
+        selection.showProjection?.(null);
+        try {
+          result = await api(endpoint(byId("account").value) + "?projection","POST",{
+            cutoff:options.balanceDate,bankClose:check.bankClose,ledgerClose:check.ledgerClose,rows:selection.movements
+          });
+        } catch {
+          if (!current() || id !== requestId) return;
+          balances.children[11].textContent = adjustment.value.textContent = discrepancy.value.textContent = "Unavailable";
+          explanation.textContent = "Compare again to retry the projection.";
+          return;
+        }
+        if (!current() || id !== requestId) return;
+      } else {
+        result = {net:"0",close:check.ledgerClose,gap:check.difference};
+      }
+      const net = units(result.net);
+      const close = result.close == null ? null : units(result.close);
+      const gap = result.gap == null ? null : units(result.gap);
+      selection.showProjection?.({net,close,gap});
       balances.children[7].textContent = money(check.ledgerOpen, options.currency);
       balances.children[11].textContent = close == null ? "Unavailable" : shown(close);
       adjustment.value.textContent = shown(net);
@@ -189,7 +213,7 @@ export async function verify(bank, comparison, options, current, selection, revi
           : "After selected imports, Firefly III would still be " + shown(gap < 0n ? -gap : gap) + (gap > 0n ? " below" : " above") +
             " your bank balance on " + options.balanceDate + ".";
     }
-    updateProjection();
+    if (matched) void updateProjection();
     details.append(balances, date, adjustment.row, discrepancy.row, explanation);
     const counts = document.createElement("p");
     counts.textContent = byId("comparison-status").textContent;
@@ -215,8 +239,8 @@ export async function verify(bank, comparison, options, current, selection, revi
       const f = renderFindings(byId("findings"),bank,check,options,selection,comparison);
       review.prepare(comparison.unmatched, options, check, f?.extra);
       if (!f) { nextSteps(null, false); return; }
-      const notify = selection.notify;
-      selection.notify = () => { notify?.(); updateProjection(); };
+      selection.notify = updateProjection;
+      void updateProjection();
       const guidance = check.guidance;
       panel.className = guidance.severity === "error" ? "discrepancy" : "pending";
       title.textContent = check.difference != null && units(check.difference) !== 0n

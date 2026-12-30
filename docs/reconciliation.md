@@ -1,5 +1,6 @@
 # Reconcile an asset account
 
+Choose **Entire account history** to start on the Firefly opening date, or **Specific date range** to check a window. Calculated balances start from Firefly and apply statement rows oldest first, preserving file order within a day. They do not independently verify the statement.
 Rocketfly III compares one bank CSV with Firefly III and prepares files for manual import. Firefly III remains the system of record. Only the separate Data Importer writes transactions. You need the reconciliation permission and access to the selected asset account.
 
 ## 1. Choose the dates and check the CSV
@@ -17,7 +18,7 @@ Choose **Compare with Firefly**. The default posting tolerance is two days. Chec
 
 Review the missing lines and deselect any you want to hold back. The projected closing balance reflects the proposed changes. A zero projected discrepancy still needs verification after import.
 
-For each selected line, review the opposing account. Suggestions use accessible accounts and transaction history, including up to 90 earlier days. Search by name or ID, or explicitly choose a new name. Check refunds and both sides of possible transfers. The bank description stays intact. The configuration maps existing names to account IDs. New names are left for importer review. Resolve conflicting IDs for one name or split those rows into separate batches.
+Opposing accounts are optional. Leave assignment unchecked to omit that column from both files. To map accounts, enable **Assign opposing accounts** and review each selected line. Suggestions use accessible accounts and transaction history, including up to 90 earlier days. Search by name or ID, or explicitly choose a new name. Check refunds and both sides of possible transfers. The bank description stays intact. The configuration maps existing names to account IDs. New names are left for importer review. Resolve conflicting IDs for one name or split those rows into separate batches.
 
 ## 3. Import one pair at a time
 
