@@ -58,8 +58,17 @@ public class FireflyAccountService {
             String counterpartyId, String groupId, String type, String counterpartyName, String counterpartyType) {}
 
     public List<LedgerEntry> ledger(long id, LocalDate start, LocalDate end, Scope scope) {
+        return auditLedger(id, start, end, 0, scope).entries();
+    }
+
+    public record AuditLedger(List<LedgerEntry> entries, BigDecimal initial) {}
+
+    public AuditLedger auditLedger(long id, LocalDate firstDay, LocalDate lastDay, int tolerance, Scope scope) {
+        var start = firstDay.minusDays(tolerance);
+        var end = lastDay.plusDays(tolerance);
         String owner = Long.toString(id);
-        String currency = auditableAccount(id, end).path("currency_code").asText("");
+        var account = auditableAccount(id, end);
+        String currency = account.path("currency_code").asText("");
         if (currency.isBlank()) throw incomplete();
         var entries = new ArrayList<LedgerEntry>();
         var groups = new HashSet<String>();
@@ -108,7 +117,19 @@ public class FireflyAccountService {
             }
         }
         if (groups.size() != first.total()) throw incomplete();
-        return entries;
+        // Only an unambiguous first-day seed belongs in the opening snapshot.
+        // Keep ordinary same-day activity and ambiguous entries available for review.
+        String date = firstDay.toString();
+        if (date.equals(account.path("opening_balance_date").asText("").split("T", 2)[0])) {
+            var seeds = entries.stream().filter(e -> date.equals(e.date())
+                    && e.type().matches("(?i)opening[ _-]?balance")).toList();
+            if (seeds.size() == 1) {
+                var seed = seeds.getFirst();
+                entries.remove(seed);
+                return new AuditLedger(entries, new BigDecimal(seed.amount()));
+            }
+        }
+        return new AuditLedger(entries, null);
     }
 
     private static ResponseStatusException incomplete() {

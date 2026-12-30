@@ -106,7 +106,7 @@ export function renderFindings(root,bank,check,options,selection,comparison) {
     const projection = note("");
     projection.setAttribute("role","status");
     selection.notify = () => {
-      const p = projectImport(check,selection);
+      const p = projectImport(check,selection,options.balanceDate);
       const change = "Selected transactions · " + money(selection.net) + ". ";
       if (!selection.count) {
         projection.textContent = "No transactions selected." + (p && p.gap ? " Firefly remains " + money(p.gap < 0n ? -p.gap : p.gap) + (p.gap > 0n ? " below" : " above") + " the bank." : "");
@@ -134,9 +134,10 @@ export function renderFindings(root,bank,check,options,selection,comparison) {
   return f;
 }
 
-export function projectImport(check,selection) {
+export function projectImport(check,selection,cutoff) {
   if (check.bankClose == null || check.ledgerClose == null) return null;
-  const close = units(check.ledgerClose) + selection.net;
+  const net = cutoff && selection.netThrough ? selection.netThrough(cutoff) : selection.net;
+  const close = units(check.ledgerClose) + net;
   return {close,gap:units(check.bankClose)-close};
 }
 

@@ -142,7 +142,8 @@ test("#112 review quiet dates and verify only the evidenced period", async ({pag
     await expect(explanation).toBeVisible();
     await expect(help).toHaveAttribute('aria-expanded','true');
     if (month === "03") await expect(explanation).toContainText("closing balances match");
-    else await expect(explanation).toContainText("below your bank balance");
+    else if (closing === "0") await expect(explanation).toContainText("92.00 above your bank balance");
+    else await expect(explanation).toContainText("8.00 below your bank balance");
     await help.click();
     await expect(explanation).toBeHidden();
     await expect(page.locator("#review-steps")).toContainText("Next steps");
@@ -252,6 +253,7 @@ test('#115 opening correction counts initial value once and saves only the cutof
   await login(page,credentials.username);
   await page.goto('/reconciliation.html?month=2025-01');
   await page.selectOption('#account','102');
+  await page.fill('#start','2024-12-31');
   await page.click('#continue');
   await expect(page.locator('#opening-range')).toBeVisible();
   await expect(page.locator('#range-note')).toContainText('2025-01-01');
@@ -370,3 +372,38 @@ test('#118 disabled mail directs users to an administrator', async ({page}) => {
 });
 
 require('./statement.cjs')(credentials);
+
+test('partial statement keeps the first-day seed and projects selected imports only', async ({page}) => {
+  await login(page,credentials.username);
+  await page.goto('/reconciliation.html?month=2025-01');
+  await page.selectOption('#account','102');
+  await page.click('#continue');
+  await expect(page.locator('#upload')).toBeVisible();
+  await expect(page.locator('#opening-check')).toBeHidden();
+  await expect(page.locator('#opening-range')).toBeHidden();
+  await expect(page.locator('#start')).toHaveValue('2025-01-01');
+  await page.setInputFiles('#csv',{name:'partial.csv',mimeType:'text/csv',
+    buffer:Buffer.from('Date,Description,Amount\n2025-01-01,Shop,-10\n2025-01-10,Shop,-5')});
+  await page.selectOption('#format','YMD');
+  await page.getByRole('button',{name:'Preview transactions',exact:true}).click();
+  await page.fill('#closing','92');
+  const {body} = await compare(page);
+  expect(body.outcome).toBe('Unreconciled');
+  expect(body.initialIncluded).toBe(true);
+  expect(Number(body.ledgerOpen)).toBe(100);
+  expect(Number(body.bankOpen)).toBe(107);
+  expect(body.additional).toBe(0);
+  expect(body.guidance.actions.join(' ')).toContain('omitted transactions');
+  const cells = page.locator('#verification .balance-grid span');
+  await expect(cells.nth(7)).toContainText('100.00');
+  await expect(cells.nth(11)).toContainText('85.00');
+  const gap = page.locator('#verification .balance-gap-nonzero strong');
+  await expect(gap).toContainText('7.00');
+  await expect(page.locator('#guide-continue')).toBeEnabled();
+  await page.click('#export-review summary');
+  await page.locator('#export-rows input').last().uncheck();
+  await expect(cells.nth(11)).toContainText('90.00');
+  await expect(gap).toContainText('2.00');
+  const history = await (await page.request.get('/api/accounts/102/reconciliation/history')).json();
+  expect(history.recent.some(item=>item.start==='2025-01-01')).toBe(false);
+});

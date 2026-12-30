@@ -1,6 +1,6 @@
 import { formatAmount } from "./currency.js";
 import {amount, displayMoney} from "./bank-csv.js";
-import {renderFindings} from "./reconciliation-findings.js";
+import {renderFindings, projectImport} from "./reconciliation-findings.js";
 import { api } from "./access-ui.js";
 
 const byId = id => document.getElementById(id);
@@ -138,7 +138,7 @@ export async function verify(bank, comparison, options, current, selection, revi
     const balances = document.createElement("div");
     balances.className = "balance-grid";
     for (const text of ["Balance", "Bank", "Current Firefly", "Proposed Firefly",
-      "Opening", check.bankOpen == null ? "Unavailable" : money(check.bankOpen, options.currency) + " (calculated)", money(check.ledgerOpen, options.currency), "",
+      "Opening", check.bankOpen == null ? "Unavailable" : money(check.bankOpen, options.currency) + " (inferred from CSV and closing balance)", money(check.ledgerOpen, options.currency), "",
       "Closing", money(check.bankClose, options.currency), money(check.ledgerClose, options.currency), ""]) {
       const cell = document.createElement("span");
       cell.textContent = text;
@@ -147,7 +147,9 @@ export async function verify(bank, comparison, options, current, selection, revi
     }
     const date = document.createElement("small");
     date.className = "balance-date";
-    date.textContent = balanceDates(options.start, options.balanceDate, check.openingDate);
+    date.textContent = check.initialIncluded
+      ? "Opening includes the initial balance recorded on " + options.start + ". Closing balance as of " + options.balanceDate + "."
+      : balanceDates(options.start, options.balanceDate, check.openingDate);
     function metric(label) {
       const row = document.createElement("p");
       row.className = "balance-metric";
@@ -168,34 +170,27 @@ export async function verify(bank, comparison, options, current, selection, revi
     explanation.id = "gap-explanation";
     bindHelp(help, explanation);
     discrepancy.row.firstChild.append(help);
-    const openingNote = document.createElement("small");
     const units = value => amount(String(value).replace(/(\.\d{8})0+$/, "$1"));
     const later = comparison.unmatched.some(entry => entry.date > options.balanceDate);
     const shown = n => formatAmount(displayMoney(n), options.currency);
     function updateProjection() {
-      const open = check.bankOpen == null ? null : units(check.bankOpen);
-      const currentOpen = check.ledgerOpen == null ? null : units(check.ledgerOpen);
       const net = selection.netThrough?.(options.balanceDate) ?? 0n;
-      const correction = open == null || currentOpen == null ? null : open - currentOpen;
-      const close = check.ledgerClose == null ? null : units(check.ledgerClose) + net + (correction ?? 0n);
-      const gap = close == null || check.bankClose == null ? null : units(check.bankClose) - close;
-      balances.children[7].textContent = open == null ? "Unavailable" : shown(open);
+      const {close, gap} = projectImport(check, {net}) ?? {};
+      balances.children[7].textContent = money(check.ledgerOpen, options.currency);
       balances.children[11].textContent = close == null ? "Unavailable" : shown(close);
       adjustment.value.textContent = shown(net);
       adjustment.row.title = "Selected transactions through the closing balance date";
       discrepancy.value.textContent = gap == null ? "Unavailable" : shown(gap);
       discrepancy.row.className = "balance-metric" + (gap == null ? "" : gap === 0n ? " balance-gap-zero" : " balance-gap-nonzero");
-      const assumption = correction ? "selected imports and the suggested opening balance correction" : "selected imports";
       explanation.textContent = gap == null
         ? "Both closing balances are needed to calculate the difference."
         : gap === 0n
           ? "The projected closing balances match. A zero difference alone doesn’t confirm that all transactions match."
-          : "After " + assumption + ", Firefly III would still be " + shown(gap < 0n ? -gap : gap) + (gap > 0n ? " below" : " above") +
+          : "After selected imports, Firefly III would still be " + shown(gap < 0n ? -gap : gap) + (gap > 0n ? " below" : " above") +
             " your bank balance on " + options.balanceDate + ".";
-      openingNote.textContent = correction ? "Projection assumes a manual opening balance correction of " + shown(correction) + ". No opening balance change is included in the export." : "";
     }
     updateProjection();
-    details.append(balances, date, adjustment.row, discrepancy.row, explanation, openingNote);
+    details.append(balances, date, adjustment.row, discrepancy.row, explanation);
     const counts = document.createElement("p");
     counts.textContent = byId("comparison-status").textContent;
     details.append(counts);
