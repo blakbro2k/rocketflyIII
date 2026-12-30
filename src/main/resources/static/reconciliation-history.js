@@ -152,6 +152,7 @@ export async function verify(bank, comparison, options, current, selection, revi
       ? "Opening includes the initial balance recorded on " + options.start + ". Closing balance as of " + options.balanceDate + "."
       : balanceDates(options.start, options.balanceDate, check.openingDate);
     if (check.outcome === "Mixed currencies") {
+      selection.showGuide?.();
       line(byId("comparison-status").textContent);
       byId("comparison-status").textContent = "";
       review.prepare(comparison.unmatched, options, check);

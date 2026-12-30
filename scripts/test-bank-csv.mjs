@@ -94,3 +94,18 @@ test("#56 valid statement with no activity in the chosen period", () => {
   assert.deepEqual(report.rows.map(row => [row.line, row.outside, row.problems]),
     [[2, true, []], [3, true, []]]);
 });
+
+test("currency matching uses Firefly's explicit alternate amount only once", async () => {
+  const {reconcile} = await import("../src/main/resources/static/reconcile-ledger.js");
+  const date = "2025-01-04";
+  const entry = {journal:"27",date,description:"Shop",currency:"USD",amount:"-9.00"};
+  const foreign = {line:2,date,description:"Shop",currency:"GBP",amount:"-7.00"};
+  const compare = rows => reconcile(rows,[entry],date,date,0);
+  assert.equal(compare([foreign]).journals.size,0);
+  entry.alternateCurrency = "GBP";
+  entry.alternateAmount = "-7.00";
+  assert.equal(compare([foreign]).journals.get(2),"27");
+  const both = compare([foreign,{...entry,line:3}]);
+  assert.equal(both.journals.size,1);
+  assert.equal(both.possibleLines.has(2),true);
+});
