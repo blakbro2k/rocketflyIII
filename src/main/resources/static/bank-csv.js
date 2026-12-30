@@ -112,7 +112,7 @@ export function preview(records, map, audit) {
     const currency = get("currency").toUpperCase();
     if (currency && audit.currency && currency !== audit.currency) {
       row.foreignCurrency = currency;
-      row.problems.push("Currency mismatch");
+      if (!/^[A-Z0-9][A-Z0-9._-]{0,31}$/.test(currency)) row.problems.push("Invalid currency");
     }
     if (currency && !audit.currency) row.problems.push("Unknown account currency");
     const number = get("account").replace(/[ -]/g,"");
@@ -120,9 +120,11 @@ export function preview(records, map, audit) {
     if (/^\d+$/.test(number) && /^\d+$/.test(expected) && number.length === expected.length && number !== expected)
       row.problems.push("Account mismatch");
     if (row.problems.length || row.outside) continue;
-    eligible++;
-    if (row.amount > 0n) incoming += row.amount; else outgoing -= row.amount;
-    const key = JSON.stringify([row.date,row.transactionDate,row.description,String(row.amount)]);
+    if (!row.foreignCurrency) {
+      eligible++;
+      if (row.amount > 0n) incoming += row.amount; else outgoing -= row.amount;
+    }
+    const key = JSON.stringify([row.date,row.transactionDate,row.description,row.foreignCurrency,String(row.amount)]);
     const prior = seen.get(key);
     if (prior) {
       prior.repeat = row.repeat = true;
@@ -135,7 +137,7 @@ export function preview(records, map, audit) {
 export const errorExplanations = {
   "Column mismatch": "The number of fields differs from the CSV header.",
   "Missing description": "The mapped description field is empty.",
-  "Currency mismatch": "Rows in another currency are excluded from totals, comparison and export. No conversion is applied.",
+  "Invalid currency": "Check the currency code in this row.",
   "Unknown account currency": "The selected account has no currency available for comparison.",
   "Account mismatch": "The statement account number differs from the selected account number.",
   "Invalid transaction date": "The transaction date must match the selected format and be a valid calendar date.",
@@ -150,7 +152,7 @@ export function closingCandidate(records, rows, column) {
   try {
     const points = rows.map((row, i) => ({...row, balance:records[i+1].fields[column]}))
       .filter(row => !row.outside).map(row => ({...row, balance:amount(row.balance.trim())}));
-    if (points.length < 2 || points.some(row => row.problems.length)) return null;
+    if (points.length < 2 || points.some(row => row.foreignCurrency || row.problems.length)) return null;
     const consistent = list => list.every((row,i) => !i ||
       (row.date >= list[i-1].date && list[i-1].balance + row.amount === row.balance));
     const reverse = [...points].reverse();

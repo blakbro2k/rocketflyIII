@@ -143,7 +143,7 @@ export function mappingReview(root, accounts, index, suggestions, changed, money
       const card = el("div"), title = el("strong"), hint = el("p"), select = el("select");
       const search = el("input"), name = el("input"), error = el("small");
       const line = "Line " + row.line;
-      title.textContent = line + " · " + row.date + " · " + money(row.amount) + " · " + row.description;
+      title.textContent = line + " · " + row.date + " · " + money(row.amount, row.foreignCurrency) + " · " + row.description;
       hint.textContent = suggestion.label;
       const candidates = suggestion.candidates;
       if (candidates.some(a=>!compatible(row,a)))

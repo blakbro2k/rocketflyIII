@@ -11,8 +11,7 @@ import { monthPicker } from "./settings.js";
 
 const form = document.querySelector("#audit");
 const account = document.querySelector("#account");
-const hasBlockingProblem = row => row.problems.some(problem => problem !== "Currency mismatch");
-const shown = units => formatAmount(displayMoney(units), account.selectedOptions[0].dataset.currency);
+const shown = (units, code) => code ? code + " " + displayMoney(units) : formatAmount(displayMoney(units), account.selectedOptions[0].dataset.currency);
 const start = document.querySelector("#start");
 const end = document.querySelector("#end");
 const next = document.querySelector("#continue");
@@ -401,6 +400,7 @@ const reviewExplanations = {
 };
 function reviewLabels(row) {
   const labels = [...row.problems];
+  if (row.foreignCurrency) labels.push("Check currency");
   if (row.outside) labels.push("Outside audit period");
   if (row.repeat) labels.push("Repeated occurrence");
   return labels;
@@ -427,7 +427,7 @@ function renderPage() {
     tr.id = "source-" + row.line;
     tr.tabIndex = -1;
     for (const value of [row.line,row.date,row.transactionDate,row.description,row.amount == null ? "" :
-      row.foreignCurrency ? row.foreignCurrency + " " + displayMoney(row.amount) : shown(row.amount)])
+      shown(row.amount, row.foreignCurrency)])
       tr.insertCell().textContent = value ?? "";
     const cell = tr.insertCell();
     if (notes.length) {
@@ -513,6 +513,7 @@ function updatePreview() {
     reason.hidden = !!candidate;
     reason.textContent = candidate ? "" :
       (!report.inRange ? "There are no bank transactions in this period. Check your CSV and dates." :
+        report.rows.some(row=>row.foreignCurrency && !row.outside) ? "This statement contains multiple currencies." :
         missing ? "Your CSV is missing running balances." :
         report.eligible < 2 ? "One transaction isn’t enough to verify a running balance." :
         "The running balances are inconsistent with the amounts or date order.") +
@@ -535,7 +536,7 @@ function updatePreview() {
     byId("closing").value = "";
     targetDate.value = candidate?.date || end.value;
     describeTarget();
-    const errors = report.rows.filter(hasBlockingProblem).length;
+    const errors = report.rows.filter(row => row.problems.length).length;
     const outside = report.rows.filter(r => r.outside).length;
     feedback.textContent = errors + " rows with errors · " + outside + " outside the audit period";
     const legend = byId("error-key");
@@ -551,7 +552,7 @@ function updatePreview() {
       repeats++;
       if (!groups.has(row.repeatGroup)) {
         const item = document.createElement("li");
-        item.textContent = [row.date, shown(row.amount), row.description].join(" · ");
+        item.textContent = [row.date, shown(row.amount, row.foreignCurrency), row.description].join(" · ");
         const links = document.createElement("div");
         item.append(links);
         list.append(item);
@@ -564,12 +565,66 @@ function updatePreview() {
     locations.hidden = repeats === 0;
     const tags = new Set(report.rows.flatMap(reviewLabels));
     if (tags.delete("Repeated occurrence")) tags.add("Repeated occurrence");
+    tags.delete("Check currency");
+    const mixed = report.rows.flatMap((row,index) => row.foreignCurrency && !row.outside ? [index] : []);
+    if (mixed.length) {
+      const warning = document.createElement("div");
+      warning.className = "warning";
+      const title = document.createElement("strong");
+      title.textContent = "Mixed currencies detected";
+      const codes = [...new Set([currency,...mixed.map(i=>report.rows[i].foreignCurrency)])];
+      warning.append(title, " – " + codes.join(", ") + ". Check the amounts against your statement before importing. Only " +
+        currency + " is included in totals. Currency differences may affect reconciliation.",document.createElement("br"));
+      const link = document.createElement("a");
+      link.href = "#currency-review";
+      link.textContent = "Review mixed-currency transactions (" + mixed.length + ")";
+      link.onclick = event => {
+        event.preventDefault();
+        const dialog = document.createElement("dialog");
+        dialog.id = "currency-review";
+        dialog.setAttribute("aria-label","Review mixed-currency transactions");
+        dialog.style.maxWidth = "min(90vw, 44rem)";
+        const back = document.createElement("button");
+        back.type = "button";
+        back.textContent = "← Back to reconciliation";
+        back.onclick = () => dialog.close();
+        dialog.onclose = () => dialog.remove();
+        dialog.append(back);
+        let offset = 0;
+        const more = document.createElement("button");
+        more.type = "button";
+        more.textContent = "Show more";
+        function showRows() {
+          for (const i of mixed.slice(offset,offset+25)) {
+            const heading = document.createElement("h3");
+            heading.textContent = "Line " + report.rows[i].line;
+            dialog.append(heading);
+            records[i+1].fields.forEach((value,j) => {
+              const field = document.createElement("div");
+              field.style.whiteSpace = "pre-wrap";
+              field.style.overflowWrap = "anywhere";
+              field.textContent = records[0].fields[j] + ": " + value;
+              dialog.append(field);
+            });
+          }
+          offset += 25;
+          if (offset < mixed.length) dialog.append(more);
+          else more.remove();
+        }
+        more.onclick = showRows;
+        showRows();
+        document.body.append(dialog);
+        dialog.showModal();
+      };
+      warning.append(link);
+      legend.append(warning);
+    }
     for (const label of tags) {
       const term = document.createElement("dt"), detail = document.createElement("dd");
       const entry = document.createElement("div");
       term.textContent = label;
       detail.textContent = " – " + reviewExplanations[label];
-      if (label === "Repeated occurrence" || label === "Outside audit period" || label === "Currency mismatch") entry.className = "warning";
+      if (label === "Repeated occurrence" || label === "Outside audit period") entry.className = "warning";
       if (label === "Repeated occurrence") detail.textContent = " – " + repeats + " rows share transaction details. Included in preview totals. The standard export skips these rows. Complete any standard import first, then compare again to verify repeats.";
       entry.append(term, detail);
       legend.append(entry);
@@ -601,7 +656,7 @@ function describeTarget() {
     : "Enter your closing bank balance, including zero if applicable.");
   byId("effective-audit-scope").textContent =
     "Transaction period: " + formatDate(start.value) + " – " + formatDate(end.value) +
-    (report.rows.some(hasBlockingProblem) ? ". Correct CSV errors before comparing." : "");
+    (report.rows.some(row => row.problems.length) ? ". Correct CSV errors before comparing." : "");
   const summary = byId("target-summary");
   summary.textContent = closing == null
     ? manual ? "Check the amount. Select the question mark for examples." : ""
@@ -631,13 +686,8 @@ byId("compare").addEventListener("submit", async event => {
   renderPage();
   const version = comparisonVersion, message = byId("comparison-status");
   const currency = account.selectedOptions[0].dataset.currency;
-  if (!currency || report.rows.some(hasBlockingProblem)) {
+  if (!currency || report.rows.some(row => row.problems.length)) {
     message.textContent = "Resolve CSV errors and verify the account currency before comparing.";
-    return;
-  }
-  const excludedCurrencies = report.rows.filter(row => !row.outside && row.foreignCurrency).length;
-  if (excludedCurrencies && !report.eligible) {
-    message.textContent = "No transactions in " + currency + " to compare. Check the account and currency column.";
     return;
   }
   const tolerance = Number(byId("tolerance").value);
@@ -655,8 +705,8 @@ byId("compare").addEventListener("submit", async event => {
     if (version !== comparisonVersion) return;
     const entries = await api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/ledger?" + params);
     if (version !== comparisonVersion) return;
-    const bank = report.rows.filter(row => !row.outside && !row.foreignCurrency).map(row => ({
-      line:row.line, date:row.date, description:row.description, amount:displayMoney(row.amount), currency, repeat:!!row.repeat
+    const bank = report.rows.filter(row => !row.outside).map(row => ({
+      line:row.line, date:row.date, description:row.description, amount:displayMoney(row.amount), currency:row.foreignCurrency || currency, repeat:!!row.repeat
     }));
     comparison = reconcile(bank,entries,start.value,end.value,tolerance);
     const outcomes = [...comparison.results.values()];
@@ -703,7 +753,7 @@ byId("compare").addEventListener("submit", async event => {
     const selection = prepareExport(bank, params, tolerance, existing, loadAccounts);
     // Only the period backed by a posted balance may enter history and account badges.
     void verify(bank, comparison, {start:start.value, end:effectiveEnd, tolerance, currency,
-      ...checkpoint, excludedCurrencies, requestedEnd:end.value}, () => version === comparisonVersion, selection, review);
+      ...checkpoint, requestedEnd:end.value}, () => version === comparisonVersion, selection, review);
     renderPage();
   } catch (error) {
     if (version === comparisonVersion) message.textContent = "Comparison unavailable. " + error.message;
@@ -766,7 +816,7 @@ function prepareExport(bank, params, tolerance, existing, loadAccounts) {
     const first = group.rows[0];
     const item = document.createElement("div");
     const heading = document.createElement("strong");
-    heading.textContent = [first.date, first.description, shown(first.amount) + " each"].join(" · ");
+    heading.textContent = [first.date, first.description, shown(first.amount, first.foreignCurrency) + " each"].join(" · ");
     item.append(heading);
     for (const row of group.rows) {
       const detail = document.createElement("div");
@@ -838,7 +888,7 @@ function prepareExport(bank, params, tolerance, existing, loadAccounts) {
       else selected.delete(row);
       update();
     };
-    label.append(box, " Line " + row.line + " · " + row.date + " · " + shown(row.amount) + " · " + row.description);
+    label.append(box, " Line " + row.line + " · " + row.date + " · " + shown(row.amount, row.foreignCurrency) + " · " + row.description);
     fragment.append(label);
   }
   list.replaceChildren(fragment);

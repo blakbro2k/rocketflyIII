@@ -35,7 +35,8 @@ test("separate columns, statement account and posted currency", () => {
   assert.equal(result.eligible,1);
   assert.equal(displayMoney(result.outgoing),"1.00");
   assert.match(result.rows[1].problems.join(),/debit and credit/);
-  assert.equal(result.rows[2].problems.length,2);
+  assert.deepEqual(result.rows[2].problems,["Account mismatch"]);
+  assert.equal(result.rows[2].foreignCurrency,"CAD");
 });
 test("custom numeric date formats preserve order and reject invalid dates", () => {
   for (const [format,raw] of [["DD.MM.YYYY","31.01.2025"],["YYYYMMDD","20250131"],["YYYY/M/D","2025/1/31"]]) {

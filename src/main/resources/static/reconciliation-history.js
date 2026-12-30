@@ -111,9 +111,9 @@ export async function verify(bank, comparison, options, current, selection, revi
   panel.hidden = false;
   panel.className = "pending";
   panel.textContent = "Checking transactions and balances against Firefly III…";
-  const rows = bank.map(({line,date,amount,description,repeat}) => {
+  const rows = bank.map(({line,date,amount,description,repeat,currency}) => {
     const journal = comparison.journals.get(line) ?? null;
-    return {date, amount, repeat, description:journal ? description : "", journal, possible:comparison.possibleLines.has(line)};
+    return {date, amount, repeat, currency, description:journal ? description : "", journal, possible:comparison.possibleLines.has(line)};
   });
   try {
     const {requestedEnd, ...verificationOptions} = options;
@@ -151,6 +151,13 @@ export async function verify(bank, comparison, options, current, selection, revi
     date.textContent = check.initialIncluded
       ? "Opening includes the initial balance recorded on " + options.start + ". Closing balance as of " + options.balanceDate + "."
       : balanceDates(options.start, options.balanceDate, check.openingDate);
+    if (check.outcome === "Mixed currencies") {
+      line(byId("comparison-status").textContent);
+      byId("comparison-status").textContent = "";
+      review.prepare(comparison.unmatched, options, check);
+      nextSteps(check.guidance, later, options.currency);
+      return;
+    }
     function metric(label) {
       const row = document.createElement("p");
       row.className = "balance-metric";

@@ -55,7 +55,13 @@ public class FireflyAccountService {
     }
 
     public record LedgerEntry(String journal, String date, String description, String currency, String amount,
-            String counterpartyId, String groupId, String type, String counterpartyName, String counterpartyType) {}
+            String counterpartyId, String groupId, String type, String counterpartyName, String counterpartyType,
+            String alternateCurrency, String alternateAmount) {
+        public LedgerEntry(String journal, String date, String description, String currency, String amount,
+                String counterpartyId, String groupId, String type, String counterpartyName, String counterpartyType) {
+            this(journal, date, description, currency, amount, counterpartyId, groupId, type, counterpartyName, counterpartyType, null, null);
+        }
+    }
 
     public List<LedgerEntry> ledger(long id, LocalDate start, LocalDate end, Scope scope) {
         return auditLedger(id, start, end, 0, scope).entries();
@@ -104,11 +110,19 @@ public class FireflyAccountService {
                             String other = split.path(outgoing ? "destination_id" : "source_id").asText("");
                             boolean visible = scope.allows("account", other);
                             String side = outgoing ? "destination_" : "source_";
+                            String prefix = field.equals("amount") ? "foreign_" : "";
+                            String alternateCurrency = split.path(prefix + "currency_code").asText("");
+                            String alternateAmount = null;
+                            if (!alternateCurrency.isBlank() && !currency.equals(alternateCurrency)
+                                    && split.path(prefix + "amount").asText("").matches("-?[0-9]+(\\.[0-9]+)?")) {
+                                var otherAmount = new BigDecimal(split.path(prefix + "amount").asText());
+                                alternateAmount = (outgoing ? incoming ? BigDecimal.ZERO : otherAmount.negate() : otherAmount).toPlainString();
+                            }
                             entries.add(new LedgerEntry(journal, date.toString(), split.path("description").asText(""),
                                     currency, amount.toPlainString(), visible ? other : null,
                                     scope.admin() ? groupId : null, split.path("type").asText(""),
                                     visible ? split.path(side + "name").asText("") : null,
-                                    visible ? split.path(side + "type").asText("") : null));
+                                    visible ? split.path(side + "type").asText("") : null, alternateCurrency, alternateAmount));
                         }
                     } catch (NumberFormatException | java.time.DateTimeException ex) {
                         throw incomplete();

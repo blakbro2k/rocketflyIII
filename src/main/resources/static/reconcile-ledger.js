@@ -16,6 +16,36 @@ function groups(rows) {
 }
 const dayNumber = date => Date.parse(date + "T00:00:00Z") / 86400000;
 export function reconcile(bank, ledger, start, end, tolerance) {
+  // A Firefly journal can describe both sides of one currency exchange.
+  const codes = new Set(bank.map(row => row.currency));
+  const alternates = ledger.filter(e => e.alternateAmount && codes.has(e.alternateCurrency))
+    .map(e => ({...e,currency:e.alternateCurrency,amount:e.alternateAmount}));
+  if (alternates.length) {
+    const primary = matchRows(bank,ledger,start,end,tolerance);
+    const secondary = matchRows(bank,alternates,start,end,tolerance);
+    const claimed = new Set(primary.journals.values());
+    const reserved = new Set();
+    for (const row of bank) {
+      const line = row.line;
+      if (primary.journals.has(line) || primary.possibleLines.has(line)) continue;
+      const journal = secondary.journals.get(line);
+      if (journal && claimed.has(journal)) {
+        primary.results.set(line,"Possible match · Firefly #" + journal);
+        primary.possibleLines.add(line);
+      } else if (journal || secondary.possibleLines.has(line)) {
+        primary.results.set(line,secondary.results.get(line));
+        if (journal) primary.journals.set(line,journal);
+        else primary.possibleLines.add(line);
+      }
+    }
+    const available = new Set(secondary.unmatched.map(e=>e.journal));
+    for (const e of alternates) if (!available.has(e.journal)) reserved.add(e.journal);
+    primary.unmatched = primary.unmatched.filter(e=>!reserved.has(e.journal));
+    return primary;
+  }
+  return matchRows(bank,ledger,start,end,tolerance);
+}
+function matchRows(bank,ledger,start,end,tolerance) {
   const bankGroups = groups(bank), ledgerGroups = groups(ledger);
   const journals = new Map(), possibleLines = new Set();
   const results = new Map(), used = new Set(), pending = new Set();
