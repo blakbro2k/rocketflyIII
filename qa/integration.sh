@@ -63,4 +63,5 @@ npm install --no-save --ignore-scripts @playwright/test@1.57.0
 export PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64
 npx playwright install --with-deps chromium
 npx playwright test qa/real-import.spec.cjs --workers=1 --reporter=list
+bash qa/upgrade-preflight.sh
 bash qa/recovery.sh

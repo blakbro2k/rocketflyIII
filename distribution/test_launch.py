@@ -42,7 +42,26 @@ class ConnectionTests(unittest.TestCase):
 
 
 class UpgradeTests(unittest.TestCase):
-    def test_existing_installation(self):
+    def test_check_only_and_failed_upgrade_never_write_or_pull(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "connection.json"
+            saved = json.dumps({"FIREFLY_BASE_URL": "https://fixture.invalid/",
+                                "FIREFLY_API_TOKEN": "fixture", "ROCKETFLY_PORT": "18080"})
+            config.write_text(saved)
+            with patch.object(launch, "CONFIG", config), patch("launch.check_docker"), \
+                    patch("launch.check_upgrade") as check, patch("launch.subprocess.run") as run:
+                with patch("sys.argv", ["launch.py", "--check-upgrade"]):
+                    launch.main()
+                check.assert_called_once()
+                check.side_effect = RuntimeError("Storage mismatch")
+                with patch("sys.argv", ["launch.py", "--upgrade", "stable"]), \
+                        self.assertRaisesRegex(RuntimeError, "Storage mismatch"):
+                    launch.main()
+                run.assert_not_called()
+                self.assertEqual(config.read_text(), saved)
+
+    @patch("launch.check_upgrade")
+    def test_existing_installation(self, preflight):
         with tempfile.TemporaryDirectory() as directory:
             config = Path(directory) / "connection.json"
             settings = {"FIREFLY_BASE_URL": "https://example.org", "FIREFLY_API_TOKEN": "fixture",
@@ -61,6 +80,7 @@ class UpgradeTests(unittest.TestCase):
                 with self.assertRaises(OSError):
                     invoke("--upgrade", "v0.2.0")
                 self.assertEqual(json.loads(config.read_text()), settings)
+                preflight.assert_called_once()
                 run.side_effect = None
                 ready.side_effect = RuntimeError("startup failed")
                 with self.assertRaises(RuntimeError):
