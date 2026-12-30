@@ -50,9 +50,9 @@ grep -q 'Firefly connection differs' result
 cp saved.json connection.json
 docker stop "$id"
 python3 launch.py --check-upgrade
-docker cp -a "$id:/data" ./data
+docker cp -a "$id:/data/." - > data.tar
 docker volume create "$restore"
 docker create --name "$restore" -v "$restore:/data" "$image"
-docker cp -a ./data/. "$restore:/data/"
+docker cp -a - "$restore:/data/" < data.tar
 docker run --rm -v "$restore:/data" --entrypoint sh "$image" -c \
   'test "$(cat /data/preflight-marker)" = fixture && test -w /data/preflight-marker'

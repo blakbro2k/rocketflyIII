@@ -134,7 +134,10 @@ def check_upgrade(compose, env):
         installed = dict(item.split("=", 1) for item in config["Env"] if "=" in item)
         for key in ("FIREFLY_BASE_URL", "FIREFLY_API_TOKEN"):
             value = env[key]
-            if not value or installed.get(key) != value or service["environment"].get(key) != value:
+            current = installed.get(key, "")
+            if key == "FIREFLY_BASE_URL":
+                current = current.rstrip("/")
+            if not value or current != value or service["environment"].get(key) != value:
                 raise RuntimeError("Firefly connection differs from the installation. Verify the saved settings.")
         print(f"Upgrade check passed. Project {plan['name']}, volume {volume}, port 127.0.0.1:{port}.")
         print(f"Installed image {config['Image']} ({container['Image']}).")
