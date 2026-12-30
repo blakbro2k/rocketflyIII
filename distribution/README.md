@@ -53,10 +53,30 @@ To move an existing installation to port 18080, run `python3 launch.py --port 18
 Use the same Docker context, Compose project and installation folder. The default container is `rocketflyiii-rocketflyiii-1`. The named volume mounted at `/data` holds the local database. Never run `docker compose down -v` during an upgrade.
 
 1. Record the running release and image ID with `docker inspect --format "{{.Config.Image}} {{.Image}}" rocketflyiii-rocketflyiii-1`. If using stable, identify the matching versioned release before proceeding. Keep the old image.
-2. Stop the app with `docker stop rocketflyiii-rocketflyiii-1`. Copy the entire installation folder, including connection.json, into a new private backup directory. From that directory run `docker cp rocketflyiii-rocketflyiii-1:/data ./data`. Verify the files are present and protect the backup like a password. Test restoration on an isolated Docker host. Start the original container with `docker start rocketflyiii-rocketflyiii-1`.
+2. Stop the app with `docker stop rocketflyiii-rocketflyiii-1`. Copy the entire installation folder, including connection.json, into a new private backup directory. From that directory run `docker cp -a rocketflyiii-rocketflyiii-1:/data ./data`. Verify the files are present and protect the backup like a password. Test restoration on an isolated Docker host. Start the original container with `docker start rocketflyiii-rocketflyiii-1`.
 3. From the target release's local ZIP, copy launch.py and compose.yaml into the original folder. Preserve connection.json and any custom Compose settings, especially the volume and project name.
-4. Run `python3 launch.py --upgrade v0.2.0` (Windows `py -3 launch.py --upgrade v0.2.0`), substituting a published tag. The launcher pulls the image, saves the tag, replaces the app and waits for the local setup page to respond. A saved tag overrides ROCKETFLY_TAG in the shell. Use `--upgrade stable` to follow stable again.
-5. Check the printed image tag and ID against the intended release. Sign in at the printed URL with an existing profile. Verify preferences, Firefly connectivity and account and budget grants with a restricted role. Stop if first-time setup appears.
+4. Run `python3 launch.py --check-upgrade` (Windows `py -3 launch.py --check-upgrade`). This reads the saved connection, resolved Compose configuration and existing container, including a stopped one. It does not pull an image, start a service or write settings. Check the reported image ID, volume and loopback port against your backup. If they differ, stop here. Do not run the plain launcher to bypass a failed check.
+5. Run `python3 launch.py --upgrade TAG` (Windows `py -3 launch.py --upgrade TAG`), replacing TAG with the published version from the same release as the ZIP. The upgrade repeats the check before pulling. The launcher pulls the image, saves the tag, replaces the app and waits for the local setup page to respond. A saved tag overrides ROCKETFLY_TAG in the shell. Use `--upgrade stable` to follow stable again.
+6. Check the printed image tag and ID against the intended release. Sign in at the printed URL with an existing profile. Verify preferences, Firefly connectivity and account and budget grants with a restricted role. Stop if first-time setup appears.
+
+### Existing VPS with a custom volume
+
+Before replacing any files, record the volume name and port locally. Run these commands on the Docker host with the same Docker permissions and context used for installation.
+
+```sh
+docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' rocketflyiii-rocketflyiii-1
+docker port rocketflyiii-rocketflyiii-1 8080/tcp
+```
+
+If the original Compose file specifies a custom volume name, retain that exact name under the top-level volumes section. For example, replace `my_existing_profiles` with the recorded name.
+
+```yaml
+volumes:
+  profiles:
+    name: my_existing_profiles
+```
+
+Keep your existing loopback port in connection.json and leave the reverse proxy pointing to it. If the saved settings belong to root, use the same administrator context as before. Never paste connection.json, raw Docker inspection output or resolved Compose configuration into a support request. The check does not verify backup contents, reverse proxy routing, database migrations or Firefly availability. Rehearse restoration before upgrading.
 
 ### Local passwords
 
@@ -102,7 +122,7 @@ Stop the app. Restore the saved installation folder and use the recorded version
 
 ```sh
 docker create --name rf-restore -v rocketflyiii_restored:/data OLD_IMAGE_ID
-docker cp ./data/. rf-restore:/data/
+docker cp -a ./data/. rf-restore:/data/
 docker rm rf-restore
 ```
 
