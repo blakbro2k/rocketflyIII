@@ -315,6 +315,11 @@ for (const revoked of ['account','utility']) {
           expect(response.status()).toBe(403);
           expect(await response.text()).not.toContain('Shop');
         }
+        const csrf = await (await viewer.request.get('/api/csrf')).json();
+        const projection = await viewer.request.post(history+'?projection',{
+          headers:{[csrf.header]:csrf.token},data:{cutoff:'2025-01-31',bankClose:'95',ledgerClose:'100',rows:[]}
+        });
+        expect(projection.status()).toBe(403);
         let downloads = 0;
         viewer.on('download',()=>downloads++);
         const denied = viewer.waitForResponse(r=>r.status() === 403 && r.url().includes('/reconciliation/'));
@@ -378,6 +383,9 @@ test('partial statement keeps the first-day seed and projects selected imports o
   await login(page,credentials.username);
   await page.goto('/reconciliation.html?month=2025-01');
   await page.selectOption('#account','102');
+  const lookups = [];
+  page.on('request',request=>{ if (request.url().endsWith('/counterparties')) lookups.push(request.url()); });
+  await page.fill('#start','2025-01-05');
   await page.selectOption('#scope','all');
   await page.click('#continue');
   await expect(page.locator('#upload')).toBeVisible();
@@ -392,6 +400,7 @@ test('partial statement keeps the first-day seed and projects selected imports o
   const {body} = await compare(page);
   expect(body.outcome).toBe('Unreconciled');
   expect(body.initialIncluded).toBe(true);
+  expect(lookups).toHaveLength(0);
   expect(Number(body.ledgerOpen)).toBe(100);
   expect(Number(body.bankOpen)).toBe(107);
   expect(body.additional).toBe(0);

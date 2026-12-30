@@ -676,8 +676,7 @@ byId("compare").addEventListener("submit", async event => {
     possible.hidden = !possibleList.childElementCount;
     possible.open = possibleList.childElementCount <= 10;
     possible.querySelector("summary").textContent = "Possible matches to review (" + possibleList.childElementCount + ")";
-    let accounts = [], history = entries;
-    if (missing) {
+    async function loadAccounts() {
       const root = "/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/";
       const before = new Date(start.value + "T00:00:00Z");
       before.setUTCDate(before.getUTCDate() - tolerance - 1);
@@ -688,12 +687,13 @@ byId("compare").addEventListener("submit", async event => {
         api(root + "counterparties"), api(root + "ledger?" + prior).catch(() => null)
       ]);
       if (version !== comparisonVersion) return;
-      accounts = permittedAccounts(permitted, account.value);
-      if (earlier) history = entries.concat(earlier);
       byId("mapping-history").textContent = earlier ? "" :
         "Earlier history unavailable. Suggestions use account names and the current comparison only.";
+      return {accounts:permittedAccounts(permitted,account.value),history:earlier ? entries.concat(earlier) : entries};
     }
-    const selection = prepareExport(bank, params, tolerance, accounts, history);
+    const existing = missing && report.mapped ? await loadAccounts() : null;
+    if (version !== comparisonVersion) return;
+    const selection = prepareExport(bank, params, tolerance, existing, loadAccounts);
     // Only the period backed by a posted balance may enter history and account badges.
     void verify(bank, comparison, {start:start.value, end:effectiveEnd, tolerance, currency,
       ...checkpoint, requestedEnd:end.value}, () => version === comparisonVersion, selection, review);
@@ -703,7 +703,7 @@ byId("compare").addEventListener("submit", async event => {
   }
 });
 
-function prepareExport(bank, params, tolerance, accounts, history) {
+function prepareExport(bank, params, tolerance, existing, loadAccounts) {
 
   const stage = importStage(report.rows, comparison.results);
   const {eligible,held,groups} = stage;
@@ -715,16 +715,32 @@ function prepareExport(bank, params, tolerance, accounts, history) {
   if (standard) report.standardLines = [...new Set([...(report.standardLines || []), ...eligible.map(row => row.line)])];
   const completed = !standard && !!report.standardLines?.every(line => comparison.journals.has(line));
   const candidates = standard ? eligible : groups.flatMap(group => group.missing);
-  const index = directory(accounts);
-  const missingLines = new Set(candidates.map(row=>row.line));
-  const suggestions = mappingSuggestions(bank.filter(row=>missingLines.has(row.line)),history,accounts);
-  prepareMappings(candidates,suggestions,index);
-  const review = mappingReview(byId("mapping-review"),accounts,index,suggestions,update,shown);
+  function buildReview({accounts,history}) {
+    const index = directory(accounts);
+    const missingLines = new Set(candidates.map(row=>row.line));
+    const suggestions = mappingSuggestions(bank.filter(row=>missingLines.has(row.line)),history,accounts);
+    prepareMappings(candidates,suggestions,index);
+    return mappingReview(byId("mapping-review"),accounts,index,suggestions,update,shown);
+  }
+  let review = existing ? buildReview(existing) : null;
   const mappingToggle = byId("map-accounts");
   mappingToggle.checked = !!report.mapped;
-  mappingToggle.onchange = () => {
+  let mappingRequest = 0;
+  mappingToggle.onchange = async () => {
+    const version = comparisonVersion, request = ++mappingRequest;
     report.mapped = mappingToggle.checked;
     update();
+    if (!report.mapped || review) return;
+    byId("mapping-history").textContent = "Loading accessible accounts…";
+    try {
+      const data = await loadAccounts();
+      if (version !== comparisonVersion || request !== mappingRequest) return;
+      review = buildReview(data);
+      update();
+    } catch {
+      if (version === comparisonVersion && request === mappingRequest)
+        byId("mapping-history").textContent = "Accounts unavailable. Uncheck assignment to continue without mapping.";
+    }
   };
   const previous = report.receipt;
   const restored = resumeBatch(previous, scope(comparison.results),
@@ -787,10 +803,10 @@ function prepareExport(bank, params, tolerance, accounts, history) {
     const chosen = [...selected,...approved];
     selection.count = chosen.length;
     byId("account-options").hidden = !report.mapped;
-    selection.unresolved = report.mapped ? review(chosen,keepFocus) : 0;
-    selection.movements = chosen.map(row=>({date:row.date,amount:displayMoney(row.amount)}));
+    selection.unresolved = report.mapped ? (review?.(chosen,keepFocus) ?? 1) : 0;
+    if (!keepFocus) selection.movements = chosen.map(row=>({date:row.date,amount:displayMoney(row.amount)}));
     selection.approved = approved.size;
-    selection.notify?.();
+    if (!keepFocus) selection.notify?.();
     if (guide) {
       report.receipt = null;
       byId("batch-status").textContent = "";

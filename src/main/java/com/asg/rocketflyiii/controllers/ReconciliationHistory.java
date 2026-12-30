@@ -174,8 +174,8 @@ public class ReconciliationHistory {
 
     // Same account and utility authorization as verification, without any history writes.
     @PostMapping(value = PATH, params = "projection")
-    public StatementBalances.Projection project(@PathVariable long id, @RequestBody StatementBalances.Selection selection) {
-        requireAsset(id);
+    public StatementBalances.Projection project(@RequestBody StatementBalances.Selection selection) {
+        // This operation only evaluates the supplied snapshot. Never fetch all accounts per checkbox.
         return StatementBalances.project(selection);
     }
 

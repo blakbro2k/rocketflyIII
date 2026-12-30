@@ -1,6 +1,7 @@
 # Reconcile an asset account
 
 Choose **Entire account history** to start on the Firefly opening date, or **Specific date range** to check a window. Calculated balances start from Firefly and apply statement rows oldest first, preserving file order within a day. They do not independently verify the statement.
+
 Rocketfly III compares one bank CSV with Firefly III and prepares files for manual import. Firefly III remains the system of record. Only the separate Data Importer writes transactions. You need the reconciliation permission and access to the selected asset account.
 
 ## 1. Choose the dates and check the CSV
