@@ -110,7 +110,10 @@ export function preview(records, map, audit) {
       }
     } catch (e) { row.problems.push(e.message === "Invalid debit and credit" ? e.message : "Invalid amount"); }
     const currency = get("currency").toUpperCase();
-    if (currency && audit.currency && currency !== audit.currency) row.problems.push("Currency mismatch");
+    if (currency && audit.currency && currency !== audit.currency) {
+      row.foreignCurrency = currency;
+      row.problems.push("Currency mismatch");
+    }
     if (currency && !audit.currency) row.problems.push("Unknown account currency");
     const number = get("account").replace(/[ -]/g,"");
     const expected = (audit.number || "").replace(/[ -]/g,"");
@@ -132,7 +135,7 @@ export function preview(records, map, audit) {
 export const errorExplanations = {
   "Column mismatch": "The number of fields differs from the CSV header.",
   "Missing description": "The mapped description field is empty.",
-  "Currency mismatch": "The posted currency differs from the selected account’s currency.",
+  "Currency mismatch": "Rows in another currency are excluded from totals, comparison and export. No conversion is applied.",
   "Unknown account currency": "The selected account has no currency available for comparison.",
   "Account mismatch": "The statement account number differs from the selected account number.",
   "Invalid transaction date": "The transaction date must match the selected format and be a valid calendar date.",

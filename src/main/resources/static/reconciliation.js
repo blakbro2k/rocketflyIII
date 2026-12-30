@@ -11,6 +11,7 @@ import { monthPicker } from "./settings.js";
 
 const form = document.querySelector("#audit");
 const account = document.querySelector("#account");
+const hasBlockingProblem = row => row.problems.some(problem => problem !== "Currency mismatch");
 const shown = units => formatAmount(displayMoney(units), account.selectedOptions[0].dataset.currency);
 const start = document.querySelector("#start");
 const end = document.querySelector("#end");
@@ -425,7 +426,8 @@ function renderPage() {
     const tr = body.insertRow(), notes = reviewLabels(row);
     tr.id = "source-" + row.line;
     tr.tabIndex = -1;
-    for (const value of [row.line,row.date,row.transactionDate,row.description,row.amount == null ? "" : shown(row.amount)])
+    for (const value of [row.line,row.date,row.transactionDate,row.description,row.amount == null ? "" :
+      row.foreignCurrency ? row.foreignCurrency + " " + displayMoney(row.amount) : shown(row.amount)])
       tr.insertCell().textContent = value ?? "";
     const cell = tr.insertCell();
     if (notes.length) {
@@ -533,7 +535,7 @@ function updatePreview() {
     byId("closing").value = "";
     targetDate.value = candidate?.date || end.value;
     describeTarget();
-    const errors = report.rows.filter(r => r.problems.length).length;
+    const errors = report.rows.filter(hasBlockingProblem).length;
     const outside = report.rows.filter(r => r.outside).length;
     feedback.textContent = errors + " rows with errors · " + outside + " outside the audit period";
     const legend = byId("error-key");
@@ -567,7 +569,7 @@ function updatePreview() {
       const entry = document.createElement("div");
       term.textContent = label;
       detail.textContent = " – " + reviewExplanations[label];
-      if (label === "Repeated occurrence" || label === "Outside audit period") entry.className = "warning";
+      if (label === "Repeated occurrence" || label === "Outside audit period" || label === "Currency mismatch") entry.className = "warning";
       if (label === "Repeated occurrence") detail.textContent = " – " + repeats + " rows share transaction details. Included in preview totals. The standard export skips these rows. Complete any standard import first, then compare again to verify repeats.";
       entry.append(term, detail);
       legend.append(entry);
@@ -599,7 +601,7 @@ function describeTarget() {
     : "Enter your closing bank balance, including zero if applicable.");
   byId("effective-audit-scope").textContent =
     "Transaction period: " + formatDate(start.value) + " – " + formatDate(end.value) +
-    (report.rows.some(row => row.problems.length) ? ". Correct CSV errors before comparing." : "");
+    (report.rows.some(hasBlockingProblem) ? ". Correct CSV errors before comparing." : "");
   const summary = byId("target-summary");
   summary.textContent = closing == null
     ? manual ? "Check the amount. Select the question mark for examples." : ""
@@ -629,8 +631,13 @@ byId("compare").addEventListener("submit", async event => {
   renderPage();
   const version = comparisonVersion, message = byId("comparison-status");
   const currency = account.selectedOptions[0].dataset.currency;
-  if (!currency || report.rows.some(row => row.problems.length)) {
+  if (!currency || report.rows.some(hasBlockingProblem)) {
     message.textContent = "Resolve CSV errors and verify the account currency before comparing.";
+    return;
+  }
+  const excludedCurrencies = report.rows.filter(row => !row.outside && row.foreignCurrency).length;
+  if (excludedCurrencies && !report.eligible) {
+    message.textContent = "No transactions in " + currency + " to compare. Check the account and currency column.";
     return;
   }
   const tolerance = Number(byId("tolerance").value);
@@ -648,7 +655,7 @@ byId("compare").addEventListener("submit", async event => {
     if (version !== comparisonVersion) return;
     const entries = await api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/ledger?" + params);
     if (version !== comparisonVersion) return;
-    const bank = report.rows.filter(row => !row.outside).map(row => ({
+    const bank = report.rows.filter(row => !row.outside && !row.foreignCurrency).map(row => ({
       line:row.line, date:row.date, description:row.description, amount:displayMoney(row.amount), currency, repeat:!!row.repeat
     }));
     comparison = reconcile(bank,entries,start.value,end.value,tolerance);
@@ -696,7 +703,7 @@ byId("compare").addEventListener("submit", async event => {
     const selection = prepareExport(bank, params, tolerance, existing, loadAccounts);
     // Only the period backed by a posted balance may enter history and account badges.
     void verify(bank, comparison, {start:start.value, end:effectiveEnd, tolerance, currency,
-      ...checkpoint, requestedEnd:end.value}, () => version === comparisonVersion, selection, review);
+      ...checkpoint, excludedCurrencies, requestedEnd:end.value}, () => version === comparisonVersion, selection, review);
     renderPage();
   } catch (error) {
     if (version === comparisonVersion) message.textContent = "Comparison unavailable. " + error.message;

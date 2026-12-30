@@ -430,3 +430,18 @@ test('partial statement keeps the first-day seed and projects selected imports o
   const history = await (await page.request.get('/api/accounts/102/reconciliation/history')).json();
   expect(history.recent.some(item=>item.start==='2025-01-01')).toBe(false);
 });
+
+test('mixed currencies allow a partial comparison without verifying the period', async ({page}) => {
+  await login(page,credentials.username);
+  await previewStatement(page,101,'Date,Description,Amount,Currency\n2025-01-04,Ledger debit 2025-01-04,-8,USD\n2025-01-06,Foreign,-4.99,GBP');
+  await expect(page.locator('#source-3')).toContainText('GBP -4.99');
+  await expect(page.locator('#error-key .warning')).toContainText('Currency mismatch');
+  await page.fill('#closing','92');
+  const {body,payload} = await compare(page);
+  expect(payload.rows).toHaveLength(1);
+  expect(Number(payload.rows[0].amount)).toBe(-8);
+  expect(body.outcome).toBe('Partial comparison');
+  expect(body.bankOpen).toBeNull();
+  expect(body.running).toEqual([]);
+  await expect(page.locator('#verification')).not.toHaveClass('verified');
+});
