@@ -77,4 +77,37 @@ module.exports = credentials => {
       await expect(page.locator('#rows')).toContainText('Matched');
     });
   }
+
+  test('#36 account activity adapts to available width without reordering rows', async ({page})=>{
+    await login(page,credentials);
+    const rows = [
+      {date:'2025-01-03',description:'Shop'.repeat(38),type:'withdrawal',amount:-5,balance:0,category:'Food'},
+      {date:'2025-01-03',description:'Refund',type:'deposit',amount:5,balance:5},
+      {date:'2025-01-02',description:'Earlier',type:'withdrawal',amount:-10,balance:null}
+    ];
+    await page.route('**/api/accounts/101/activity?*',route=>route.fulfill({json:{
+      name:'Checking',currency:'USD',dailyBalances:Array(31).fill(0),closingBalance:0,transactions:rows
+    }}));
+    await page.goto('/account.html?id=101&month=2025-01');
+    const table = page.locator('#transactions');
+    await expect(table).toBeVisible();
+    for (const width of [320,390,780,1280]) {
+      await page.setViewportSize({width,height:820});
+      const compact = width < 1000;
+      await expect(table.locator('.activity-date:visible')).toHaveCount(compact ? 2 : 3);
+      await expect(table.locator('.activity-description')).toHaveText(rows.map(r=>r.description));
+      await expect(table.locator('.activity-balance span:visible')).toHaveCount(compact ? 2 : 0);
+      await expect(table.locator('.activity-balance').first()).toContainText('0.00');
+      await expect(table.locator('.activity-amount').first()).toContainText(/-.*5\.00/);
+      await expect(table.locator('.activity-amount').nth(1)).not.toContainText('-');
+      expect(await page.locator('.transaction-scroll').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+      if (compact) {
+        const positions = await table.locator('tbody tr').first().locator('td').evaluateAll(cells=>
+          cells.map(cell=>cell.getBoundingClientRect().toJSON()));
+        expect(positions[4].top).toBeGreaterThan(positions[1].top);
+        expect(positions[3].right).toBeCloseTo(positions[2].right);
+        expect(positions[2].left).toBeGreaterThan(positions[1].right);
+      }
+    }
+  });
 };

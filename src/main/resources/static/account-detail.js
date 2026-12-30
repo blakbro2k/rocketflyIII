@@ -134,10 +134,28 @@ async function showAccount() {
       drawActivity();
     };
     const table = document.querySelector("#transactions");
+    let previousDate;
     for (const row of account.transactions) {
       const tr = table.tBodies[0].insertRow();
-      for (const value of [row.date, row.description, money(row.amount, account.currency), money(row.balance, account.currency),
-        row.category]) tr.insertCell().textContent = value || "—";
+      tr.classList.toggle("new-day", previousDate !== row.date);
+      previousDate = row.date;
+      const field = (name, value) => {
+        const cell = tr.insertCell();
+        cell.className = name;
+        cell.textContent = value || "—";
+        return cell;
+      };
+      field("activity-date",row.date);
+      field("activity-description",row.description);
+      field("activity-amount",money(row.amount, account.currency));
+      const balance = field("activity-balance",money(row.balance, account.currency));
+      if (row.balance != null && row.balance !== "") {
+        const label = document.createElement("span");
+        label.textContent = "Running balance ";
+        balance.prepend(label);
+      } else balance.classList.add("empty");
+      if (!row.category) field("activity-category",null).classList.add("empty");
+      else field("activity-category",row.category);
     }
     table.hidden = !account.transactions.length;
     if (table.hidden) document.querySelector("#transaction-status").textContent = "No transactions this month.";
