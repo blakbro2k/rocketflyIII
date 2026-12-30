@@ -66,7 +66,7 @@ export function importFiles(rows, account, verified = false, tag = "", mapped = 
       throw Error("Conflicting account IDs for the same name.");
     mappings.set(opposing.name,target);
     lines.push(csvLine([row.line, row.date, row.description, displayMoney(row.amount),
-      row.foreignCurrency || account.currency, account.name, opposing.name, ...(tag ? [tag] : [])]));
+      account.currency, account.name, opposing.name, ...(tag ? [tag] : [])]));
   }
   const existing = [...mappings].filter(([,id])=>id != null);
   const config = {

@@ -106,6 +106,38 @@ function nextSteps(guidance, later, currency) {
   steps.hidden = !guidance && !later && byId("ledger-only").hidden;
 }
 
+function balanceReview(check, options) {
+  const {calculatedClose,ledgerGap,targetGap} = check.review;
+  const fmt = n => money(n,options.currency);
+  const magnitude = n => fmt(n?.replace(/^-/,""));
+  const zero = n => n != null && /^-?0+([.]0+)?$/.test(n);
+  const rows = byId("balance-rows");
+  rows.replaceChildren();
+  for (const values of [
+    ["Opening",check.ledgerOpen,check.ledgerOpen,check.ledgerOpen == null ? null : "0"],
+    ["Closing",check.ledgerClose,calculatedClose,ledgerGap]
+  ]) {
+    const tr = rows.insertRow();
+    values.forEach((value,i)=>{ tr.insertCell().textContent = i === 0 ? value : i === 3 ? magnitude(value) : fmt(value); });
+  }
+  const verdict = calculatedClose == null ? "Opening balance unavailable. The CSV closing balance could not be calculated." :
+    (zero(ledgerGap) ? "Firefly and Rocketfly agree at " + fmt(calculatedClose) + ". " :
+      "Rocketfly calculates a closing balance of " + fmt(calculatedClose) + ". ") +
+    (zero(targetGap) ? "The CSV supports the expected closing balance." :
+      "The CSV does not support the expected closing balance of " + fmt(check.bankClose) + ".");
+  byId("balance-context").textContent = byId("account").selectedOptions[0].text + " · " + options.start + " through " + options.balanceDate;
+  byId("balance-verdict").textContent = verdict;
+  byId("balance-inferred").textContent = "Opening balance implied by the expected close and CSV activity · " + fmt(check.bankOpen);
+  byId("balance-expected").textContent = "Expected closing balance · " + fmt(check.bankClose);
+  const gap = byId("balance-discrepancy");
+  gap.textContent = "Difference from expected · " + magnitude(targetGap) +
+    (targetGap == null || zero(targetGap) ? "" : targetGap.startsWith("-") ? " above" : " below");
+  gap.className = targetGap == null ? "" : zero(targetGap) ? "balance-gap-zero" : "balance-gap-nonzero";
+  byId("balance-counts").textContent = byId("comparison-status").textContent;
+  byId("balance-review-link").hidden = false;
+  return zero(ledgerGap) && targetGap != null && !zero(targetGap) ? verdict + " " + gap.textContent : "";
+}
+
 export async function verify(bank, comparison, options, current, selection, review) {
   const panel = byId("verification");
   panel.hidden = false;
@@ -127,6 +159,8 @@ export async function verify(bank, comparison, options, current, selection, revi
     panel.className = matched ? "verified" :
       check.outcome === "Unreconciled" ? "discrepancy" : "pending";
     panel.replaceChildren(title);
+    const discrepancySummary = balanceReview(check,options);
+    if (discrepancySummary) title.textContent = discrepancySummary;
     function line(text) {
       const item = document.createElement("div");
       item.textContent = text;
@@ -152,14 +186,6 @@ export async function verify(bank, comparison, options, current, selection, revi
       ? "Opening includes the initial balance recorded on " + options.start + ". Closing balance as of " + options.balanceDate + "."
       : balanceDates(options.start, options.balanceDate, check.openingDate);
     const later = comparison.unmatched.some(entry => entry.date > options.balanceDate);
-    if (check.outcome === "Mixed currencies") {
-      selection.showGuide?.();
-      line(byId("comparison-status").textContent);
-      byId("comparison-status").textContent = "";
-      review.prepare(comparison.unmatched, options, check);
-      nextSteps(check.guidance, later, options.currency);
-      return;
-    }
     function metric(label) {
       const row = document.createElement("p");
       row.className = "balance-metric";
@@ -251,7 +277,7 @@ export async function verify(bank, comparison, options, current, selection, revi
       void updateProjection();
       const guidance = check.guidance;
       panel.className = guidance.severity === "error" ? "discrepancy" : "pending";
-      title.textContent = check.difference != null && units(check.difference) !== 0n
+      if (!discrepancySummary) title.textContent = check.difference != null && units(check.difference) !== 0n
         ? "Firefly III is " + shown(units(check.difference.replace(/^-/, ""))) +
           (check.difference.startsWith("-") ? " above" : " below") + " your bank balance on " + options.balanceDate + "."
         : "Review required";

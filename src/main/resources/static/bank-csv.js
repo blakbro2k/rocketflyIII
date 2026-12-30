@@ -120,11 +120,9 @@ export function preview(records, map, audit) {
     if (/^\d+$/.test(number) && /^\d+$/.test(expected) && number.length === expected.length && number !== expected)
       row.problems.push("Account mismatch");
     if (row.problems.length || row.outside) continue;
-    if (!row.foreignCurrency) {
-      eligible++;
-      if (row.amount > 0n) incoming += row.amount; else outgoing -= row.amount;
-    }
-    const key = JSON.stringify([row.date,row.transactionDate,row.description,row.foreignCurrency,String(row.amount)]);
+    eligible++;
+    if (row.amount > 0n) incoming += row.amount; else outgoing -= row.amount;
+    const key = JSON.stringify([row.date,row.transactionDate,row.description,String(row.amount)]);
     const prior = seen.get(key);
     if (prior) {
       prior.repeat = row.repeat = true;
@@ -152,7 +150,7 @@ export function closingCandidate(records, rows, column) {
   try {
     const points = rows.map((row, i) => ({...row, balance:records[i+1].fields[column]}))
       .filter(row => !row.outside).map(row => ({...row, balance:amount(row.balance.trim())}));
-    if (points.length < 2 || points.some(row => row.foreignCurrency || row.problems.length)) return null;
+    if (points.length < 2 || points.some(row => row.problems.length)) return null;
     const consistent = list => list.every((row,i) => !i ||
       (row.date >= list[i-1].date && list[i-1].balance + row.amount === row.balance));
     const reverse = [...points].reverse();

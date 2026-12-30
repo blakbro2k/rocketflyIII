@@ -174,10 +174,12 @@ public class ReconciliationHistory {
         return text.strip().replaceAll("(?U)\\s+", " ").toLowerCase(Locale.ROOT);
     }
 
+    public record BalanceReview(String calculatedClose, String ledgerGap, String targetGap) {}
+
     public record Result(String outcome, String bankOpen, String ledgerOpen, String bankClose,
             String ledgerClose, String difference, boolean noOpening, boolean boundary, int additional,
             String openingDate, boolean initialIncluded, List<String> running, String fireflyUrl, List<FireflyAccountService.LedgerEntry> ledger,
-            ReconciliationGuidanceService.Guidance guidance) {}
+            ReconciliationGuidanceService.Guidance guidance, BalanceReview review) {}
 
     private static String plain(BigDecimal amount) {
         return amount == null ? null : amount.toPlainString();
@@ -209,30 +211,24 @@ public class ReconciliationHistory {
             require(audit.currency().equals(entry.currency()));
             remaining.put(entry.journal(), entry);
         }
-        boolean mixed = false;
         int matched = 0, possible = 0, repeats = 0;
         var missingNet = BigDecimal.ZERO;
         boolean boundary = false;
         for (var row : audit.rows()) {
             require(row != null && row.date() != null && !row.date().isBefore(start) && !row.date().isAfter(asOf)
                     && row.description() != null);
-            var currency = row.currency() == null ? audit.currency() : row.currency();
-            require(!currency.isBlank() && currency.length() <= 32);
-            boolean foreign = !currency.equals(audit.currency());
-            mixed |= foreign;
+            require(row.currency() == null || audit.currency().equals(row.currency()));
             var amount = money(row.amount());
             if (row.journal() == null) {
                 if (row.possible()) possible++;
                 else {
-                    if (!foreign) missingNet = missingNet.add(amount);
+                    missingNet = missingNet.add(amount);
                     if (Boolean.TRUE.equals(row.repeat())) repeats++;
                 }
                 continue;
             }
             var entry = remaining.remove(row.journal());
-            if (!(entry != null && !row.possible() && (foreign
-                    ? currency.equals(entry.alternateCurrency()) && entry.alternateAmount() != null && amount.compareTo(money(entry.alternateAmount())) == 0
-                    : amount.compareTo(money(entry.amount())) == 0)
+            if (!(entry != null && !row.possible() && amount.compareTo(money(entry.amount())) == 0
                     && descriptionMatches(row, entry.description(), entry.date())))
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Ledger match changed");
             var date = LocalDate.parse(entry.date());
@@ -252,8 +248,8 @@ public class ReconciliationHistory {
         var ledgerOpen = balance(client.getDatedAccount(id, prior), prior, audit.currency());
         if (snapshot.initial() != null && ledgerOpen != null)
             ledgerOpen = ledgerOpen.add(money(snapshot.initial().toPlainString()));
-        var statement = mixed ? null : StatementBalances.calculate(audit.rows(), ledgerOpen, close);
-        var open = mixed ? null : statement.impliedOpening();
+        var statement = StatementBalances.calculate(audit.rows(), ledgerOpen, close);
+        var open = statement.impliedOpening();
         var last = client.getDatedAccount(id, asOf);
         require(audit.currency().equals(last.path("currency_code").asText("")));
         var ledgerClose = balance(last, asOf, audit.currency());
@@ -261,17 +257,18 @@ public class ReconciliationHistory {
         int missing = audit.rows().size() - matched - possible;
         var check = new BalanceCheck(open, ledgerOpen, close, ledgerClose, missing, possible,
                 possible == 0 ? additional : 0, boundary);
-        String outcome = mixed ? "Mixed currencies" : check.outcome();
+        // The expected close is independent of the ledger opening plus mapped activity.
+        var calculated = ledgerOpen == null ? null : ledgerOpen.add(close.subtract(open));
+        var review = new BalanceReview(plain(calculated), plain(BalanceCheck.difference(calculated, ledgerClose)),
+                plain(BalanceCheck.difference(close, calculated)));
+        String outcome = check.outcome();
         if ("Reconciled".equals(outcome)) {
             recordCompletion(id, profile.username(), audit, open, close);
         }
         return new Result(outcome, plain(open), plain(ledgerOpen), plain(close), plain(ledgerClose),
                 plain(BalanceCheck.difference(close, ledgerClose)), noOpening, boundary, additional,
-                last.path("opening_balance_date").asText(""), snapshot.initial() != null, mixed ? List.of() : statement.running(), scope.admin() ? fireflyUrl : null, ledger,
-                mixed ? new ReconciliationGuidanceService.Guidance("warning", "Mixed currencies detected.",
-                        List.of("Check each amount and currency against your statement before importing."),
-                        "Transactions are compared in their original currencies. The closing balance remains unverified.", null, null)
-                        : ReconciliationGuidanceService.explain(check, additional, extraNet, missingNet, repeats));
+                last.path("opening_balance_date").asText(""), snapshot.initial() != null, statement.running(), scope.admin() ? fireflyUrl : null, ledger,
+                ReconciliationGuidanceService.explain(check, additional, extraNet, missingNet, repeats), review);
     }
 
     // A repeat check must still read the ledger. Deduplicate only after verification.

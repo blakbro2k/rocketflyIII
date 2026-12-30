@@ -22,9 +22,9 @@ test('#92 independently validate identifiers and use mapped home amount', () => 
   const result = preview(data,{date:0,description:1,account:2,currency:3,amount:5},audit);
   assert.deepEqual(result.rows.map(r=>r.problems),[[],['Account mismatch'],[],[]]);
   assert.equal(result.rows[2].foreignCurrency,'EUR');
-  assert.ok(!result.rows[2].repeat);
-  assert.equal(result.eligible,2);
-  assert.equal(result.outgoing,amount('10'));
+  assert.ok(result.rows[2].repeat);
+  assert.equal(result.eligible,3);
+  assert.equal(result.outgoing,amount('15'));
   assert.ok(result.rows[0].repeat && result.rows[3].repeat);
 });
 

@@ -181,7 +181,7 @@ export function mappingReview(root, accounts, index, suggestions, changed, money
       const card = el("div"), title = el("strong"), hint = el("p"), select = el("select");
       const search = el("input"), name = el("input"), error = el("small");
       const line = "Line " + row.line;
-      title.textContent = line + " · " + row.date + " · " + money(row.amount, row.foreignCurrency) + " · " + row.description;
+      title.textContent = line + " · " + row.date + " · " + money(row.amount) + " · " + row.description;
       if (suggestion.count) title.textContent = suggestion.name + " · " +
         (row.amount < 0n ? "Expense" : "Revenue") + " · " + suggestion.count +
         (suggestion.count === 1 ? " transaction" : " transactions") + " · " + line;

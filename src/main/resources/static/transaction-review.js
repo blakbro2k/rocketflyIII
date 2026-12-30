@@ -6,16 +6,33 @@ export function initReview() {
   const audit = byId("audit-view"), detail = byId("transaction-review");
   const link = byId("ledger-only"), entries = byId("review-entries");
   const more = byId("review-more"), originalTitle = document.title;
+  const statusLink = byId("balance-review-link"), status = byId("balance-review");
+  const statusHash = "#balance-review";
   const hash = "#transaction-review";
   let showNext, returnY = 0, generation = 0;
 
   function clearHash() {
-    if (location.hash === hash) history.replaceState(null, "", location.pathname + location.search);
+    if (location.hash === hash || location.hash === statusHash) history.replaceState(null, "", location.pathname + location.search);
   }
   clearHash();
 
   function navigate() {
     const open = location.hash === hash && showNext && history.state?.review === generation;
+    if (location.hash === statusHash && !statusLink.hidden && history.state?.review === generation) {
+      audit.hidden = detail.hidden = true;
+      status.hidden = false;
+      document.title = "Reconciliation status · Rocketfly III";
+      byId("balance-heading").focus({preventScroll:true});
+      window.scrollTo(0,0);
+      return;
+    }
+    if (!status.hidden) {
+      status.hidden = true;
+      audit.hidden = false;
+      document.title = originalTitle;
+      statusLink.focus({preventScroll:true});
+      window.scrollTo(0,returnY);
+    }
     if (!open) clearHash();
     if (!!open === !detail.hidden) return;
     audit.hidden = !!open;
@@ -32,6 +49,13 @@ export function initReview() {
     }
   }
 
+  statusLink.onclick = event => {
+    event.preventDefault();
+    returnY = window.scrollY;
+    history.pushState({review:generation}, "", statusHash);
+    navigate();
+  };
+  byId("balance-back").onclick = () => history.back();
   link.onclick = event => {
     event.preventDefault();
     if (!showNext) return;
@@ -46,6 +70,9 @@ export function initReview() {
   return {
     clear() {
       generation++;
+      statusLink.hidden = true;
+      byId("balance-rows").replaceChildren();
+      for (const key of ["context","verdict","inferred","expected","discrepancy","counts"]) byId("balance-"+key).textContent = "";
       showNext = null;
       navigate();
       entries.replaceChildren();

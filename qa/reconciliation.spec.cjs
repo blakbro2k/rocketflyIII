@@ -432,32 +432,46 @@ test('partial statement keeps the first-day seed and projects selected imports o
   expect(history.recent.some(item=>item.start==='2025-01-01')).toBe(false);
 });
 
-test('mixed currencies preserve each amount in comparison and export without verifying the period', async ({page}) => {
+test('mapped amounts use account currency and only warn at download', async ({page}) => {
   await login(page,credentials.username);
-  await previewStatement(page,101,'Date,Description,Amount,Currency\n2025-01-04,Ledger debit 2025-01-04,-8,USD\n2025-01-06,Foreign,-4.99,GBP');
-  await expect(page.locator('#source-3')).toContainText('GBP -4.99');
-  await expect(page.locator('#error-key .warning')).toContainText('Mixed currencies detected');
+  await previewStatement(page,101,'Date,Description,Amount,Currency\n2025-01-04,Ledger debit 2025-01-04,-8,GBP\n2025-01-06,Foreign,111.44,GBP');
+  await expect(page.locator('#totals')).toContainText('2 rows included in totals');
+  await expect(page.locator('#error-key')).not.toContainText('Mixed currencies');
+  for (const target of ['501.88','203.44']) {
+    await page.fill('#closing',target);
+    const {body,payload} = await compare(page);
+    expect(payload.rows[0].currency).toBe('USD');
+    expect(payload.rows[0].journal).toBeTruthy();
+    expect(Number(body.review.calculatedClose)).toBe(203.44);
+    await expect(page.locator('#currency-notice')).toBeHidden();
+    await page.click('#balance-review-link');
+    await expect(page.locator('#balance-rows')).toContainText('203.44');
+    await expect(page.locator('#balance-discrepancy')).toContainText(target==='501.88'?'298.44 below':'0.00');
+    await page.click('#balance-back');
+    await expect(page.locator('#audit-view')).toBeVisible();
+  }
+  await page.click('#guide-continue');
+  await expect(page.locator('#currency-notice')).toContainText('Mixed currencies detected');
   await page.getByText('Review mixed-currency transactions (1)').click();
   await expect(page.locator('#currency-review')).toContainText('Description: Foreign');
   await page.keyboard.press('Escape');
-  await page.fill('#closing','92');
-  const {body,payload} = await compare(page);
-  expect(payload.rows).toHaveLength(2);
-  expect(payload.rows[1]).toMatchObject({currency:"GBP",amount:"-4.99"});
-  expect(Number(payload.rows[0].amount)).toBe(-8);
-  expect(body.outcome).toBe('Mixed currencies');
-  await expect(page.locator('#verification')).toContainText('Mixed currencies · USD');
-  await expect(page.locator('#review-evidence')).toHaveText('Mixed currencies detected.');
-  await expect(page.locator('#review-resolution')).toContainText('closing balance remains unverified');
-  expect(body.bankOpen).toBeNull();
-  expect(body.running).toEqual([]);
-  await expect(page.locator('#verification')).not.toHaveClass('verified');
-  await page.click('#guide-continue');
   await expect(page.locator('#audit-tag-status')).toContainText('Audit-');
   const pending = page.waitForEvent('download');
   await page.click('#export-csv');
   const csv = await fs.readFile(await (await pending).path(),'utf8');
-  expect(csv).toContain('"-4.99","GBP"');
+  expect(csv).toContain('"111.44","USD"');
+});
+
+test('matched mixed statement distinguishes an unsupported target from a transaction mismatch', async ({page}) => {
+  await login(page,credentials.username);
+  await previewStatement(page,101,'Date,Description,Amount,Currency\n2025-01-04,Ledger debit 2025-01-04,-8,GBP');
+  await page.fill('#closing','95');
+  await compare(page);
+  await expect(page.locator('#verification')).toContainText('The CSV does not support');
+  await page.fill('#closing','92');
+  const {body} = await compare(page);
+  expect(body.outcome).toBe('Reconciled');
+  await expect(page.locator('#verification')).toHaveClass('verified');
 });
 
 test('review one new merchant for two different charges and keep the original text', async ({page}) => {

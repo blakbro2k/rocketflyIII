@@ -400,7 +400,6 @@ const reviewExplanations = {
 };
 function reviewLabels(row) {
   const labels = [...row.problems];
-  if (row.foreignCurrency) labels.push("Check currency");
   if (row.outside) labels.push("Outside audit period");
   if (row.repeat) labels.push("Repeated occurrence");
   return labels;
@@ -427,7 +426,7 @@ function renderPage() {
     tr.id = "source-" + row.line;
     tr.tabIndex = -1;
     for (const value of [row.line,row.date,row.transactionDate,row.description,row.amount == null ? "" :
-      shown(row.amount, row.foreignCurrency)])
+      shown(row.amount)])
       tr.insertCell().textContent = value ?? "";
     const cell = tr.insertCell();
     if (notes.length) {
@@ -513,7 +512,6 @@ function updatePreview() {
     reason.hidden = !!candidate;
     reason.textContent = candidate ? "" :
       (!report.inRange ? "There are no bank transactions in this period. Check your CSV and dates." :
-        report.rows.some(row=>row.foreignCurrency && !row.outside) ? "This statement contains multiple currencies." :
         missing ? "Your CSV is missing running balances." :
         report.eligible < 2 ? "One transaction isn’t enough to verify a running balance." :
         "The running balances are inconsistent with the amounts or date order.") +
@@ -552,7 +550,7 @@ function updatePreview() {
       repeats++;
       if (!groups.has(row.repeatGroup)) {
         const item = document.createElement("li");
-        item.textContent = [row.date, shown(row.amount, row.foreignCurrency), row.description].join(" · ");
+        item.textContent = [row.date, shown(row.amount), row.description].join(" · ");
         const links = document.createElement("div");
         item.append(links);
         list.append(item);
@@ -565,60 +563,6 @@ function updatePreview() {
     locations.hidden = repeats === 0;
     const tags = new Set(report.rows.flatMap(reviewLabels));
     if (tags.delete("Repeated occurrence")) tags.add("Repeated occurrence");
-    tags.delete("Check currency");
-    const mixed = report.rows.flatMap((row,index) => row.foreignCurrency && !row.outside ? [index] : []);
-    if (mixed.length) {
-      const warning = document.createElement("div");
-      warning.className = "warning";
-      const title = document.createElement("strong");
-      title.textContent = "Mixed currencies detected";
-      const codes = [...new Set([currency,...mixed.map(i=>report.rows[i].foreignCurrency)])];
-      warning.append(title, " – " + codes.join(", ") + ". Check the amounts against your statement before importing. Only " +
-        currency + " is included in totals. Currency differences may affect reconciliation.",document.createElement("br"));
-      const link = document.createElement("a");
-      link.href = "#currency-review";
-      link.textContent = "Review mixed-currency transactions (" + mixed.length + ")";
-      link.onclick = event => {
-        event.preventDefault();
-        const dialog = document.createElement("dialog");
-        dialog.id = "currency-review";
-        dialog.setAttribute("aria-label","Review mixed-currency transactions");
-        dialog.style.maxWidth = "min(90vw, 44rem)";
-        const back = document.createElement("button");
-        back.type = "button";
-        back.textContent = "← Back to reconciliation";
-        back.onclick = () => dialog.close();
-        dialog.onclose = () => dialog.remove();
-        dialog.append(back);
-        let offset = 0;
-        const more = document.createElement("button");
-        more.type = "button";
-        more.textContent = "Show more";
-        function showRows() {
-          for (const i of mixed.slice(offset,offset+25)) {
-            const heading = document.createElement("h3");
-            heading.textContent = "Line " + report.rows[i].line;
-            dialog.append(heading);
-            records[i+1].fields.forEach((value,j) => {
-              const field = document.createElement("div");
-              field.style.whiteSpace = "pre-wrap";
-              field.style.overflowWrap = "anywhere";
-              field.textContent = records[0].fields[j] + ": " + value;
-              dialog.append(field);
-            });
-          }
-          offset += 25;
-          if (offset < mixed.length) dialog.append(more);
-          else more.remove();
-        }
-        more.onclick = showRows;
-        showRows();
-        document.body.append(dialog);
-        dialog.showModal();
-      };
-      warning.append(link);
-      legend.append(warning);
-    }
     for (const label of tags) {
       const term = document.createElement("dt"), detail = document.createElement("dd");
       const entry = document.createElement("div");
@@ -706,7 +650,7 @@ byId("compare").addEventListener("submit", async event => {
     const entries = await api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/ledger?" + params);
     if (version !== comparisonVersion) return;
     const bank = report.rows.filter(row => !row.outside).map(row => ({
-      line:row.line, date:row.date, description:row.description, amount:displayMoney(row.amount), currency:row.foreignCurrency || currency, repeat:!!row.repeat
+      line:row.line, date:row.date, description:row.description, amount:displayMoney(row.amount), currency, repeat:!!row.repeat
     }));
     comparison = reconcile(bank,entries,start.value,end.value,tolerance);
     const outcomes = [...comparison.results.values()];
@@ -763,6 +707,65 @@ byId("compare").addEventListener("submit", async event => {
   }
 });
 
+function showCurrencyNotice(chosen, currency) {
+    const notice = byId("currency-notice");
+    notice.replaceChildren();
+    const selected = new Set(chosen);
+    const mixed = report.rows.flatMap((row,index) => row.foreignCurrency && selected.has(row) ? [index] : []);
+    if (mixed.length) {
+      const warning = document.createElement("div");
+      warning.className = "warning";
+      const title = document.createElement("strong");
+      title.textContent = "Mixed currencies detected";
+      const codes = [...new Set([currency,...mixed.map(i=>report.rows[i].foreignCurrency)])];
+      warning.append(title, " – " + codes.join(", ") + ". Confirm that the mapped amounts are already in " +
+        currency + " and any exchange conversions are correct. Rocketfly exports these amounts without converting them.",document.createElement("br"));
+      const link = document.createElement("a");
+      link.href = "#currency-review";
+      link.textContent = "Review mixed-currency transactions (" + mixed.length + ")";
+      link.onclick = event => {
+        event.preventDefault();
+        const dialog = document.createElement("dialog");
+        dialog.id = "currency-review";
+        dialog.setAttribute("aria-label","Review mixed-currency transactions");
+        dialog.style.maxWidth = "min(90vw, 44rem)";
+        const back = document.createElement("button");
+        back.type = "button";
+        back.textContent = "← Back to reconciliation";
+        back.onclick = () => dialog.close();
+        dialog.onclose = () => dialog.remove();
+        dialog.append(back);
+        let offset = 0;
+        const more = document.createElement("button");
+        more.type = "button";
+        more.textContent = "Show more";
+        function showRows() {
+          for (const i of mixed.slice(offset,offset+25)) {
+            const heading = document.createElement("h3");
+            heading.textContent = "Line " + report.rows[i].line;
+            dialog.append(heading);
+            records[i+1].fields.forEach((value,j) => {
+              const field = document.createElement("div");
+              field.style.whiteSpace = "pre-wrap";
+              field.style.overflowWrap = "anywhere";
+              field.textContent = records[0].fields[j] + ": " + value;
+              dialog.append(field);
+            });
+          }
+          offset += 25;
+          if (offset < mixed.length) dialog.append(more);
+          else more.remove();
+        }
+        more.onclick = showRows;
+        showRows();
+        document.body.append(dialog);
+        dialog.showModal();
+      };
+      warning.append(link);
+      notice.append(warning);
+    }
+}
+
 function prepareExport(bank, params, tolerance, existing) {
 
   const stage = importStage(report.rows, comparison.results);
@@ -800,7 +803,7 @@ function prepareExport(bank, params, tolerance, existing) {
     const first = group.rows[0];
     const item = document.createElement("div");
     const heading = document.createElement("strong");
-    heading.textContent = [first.date, first.description, shown(first.amount, first.foreignCurrency) + " each"].join(" · ");
+    heading.textContent = [first.date, first.description, shown(first.amount) + " each"].join(" · ");
     item.append(heading);
     for (const row of group.rows) {
       const detail = document.createElement("div");
@@ -843,6 +846,7 @@ function prepareExport(bank, params, tolerance, existing) {
     byId("verified-count").textContent = approved.size + " of " + held + " missing repeats selected";
     const chosen = [...selected,...approved];
     selection.count = chosen.length;
+    showCurrencyNotice(chosen, owner.currency);
     selection.unresolved = review?.(chosen, keepFocus, mappingToggle.checked) ?? 1;
     selection.newAccounts = new Set(chosen.filter(r=>r.opposing && !r.opposing.id).map(r=>r.opposing.name)).size;
     byId("account-options").hidden = !mappingToggle.checked && !selection.unresolved && !selection.newAccounts;
@@ -876,7 +880,7 @@ function prepareExport(bank, params, tolerance, existing) {
       else selected.delete(row);
       update();
     };
-    label.append(box, " Line " + row.line + " · " + row.date + " · " + shown(row.amount, row.foreignCurrency) + " · " + row.description);
+    label.append(box, " Line " + row.line + " · " + row.date + " · " + shown(row.amount) + " · " + row.description);
     fragment.append(label);
   }
   list.replaceChildren(fragment);
