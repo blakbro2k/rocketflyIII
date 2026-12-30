@@ -35,7 +35,8 @@ test("separate columns, statement account and posted currency", () => {
   assert.equal(result.eligible,1);
   assert.equal(displayMoney(result.outgoing),"1.00");
   assert.match(result.rows[1].problems.join(),/debit and credit/);
-  assert.equal(result.rows[2].problems.length,2);
+  assert.deepEqual(result.rows[2].problems,["Account mismatch"]);
+  assert.equal(result.rows[2].foreignCurrency,"CAD");
 });
 test("custom numeric date formats preserve order and reject invalid dates", () => {
   for (const [format,raw] of [["DD.MM.YYYY","31.01.2025"],["YYYYMMDD","20250131"],["YYYY/M/D","2025/1/31"]]) {
@@ -92,4 +93,19 @@ test("#56 valid statement with no activity in the chosen period", () => {
   assert.equal(report.eligible, 0);
   assert.deepEqual(report.rows.map(row => [row.line, row.outside, row.problems]),
     [[2, true, []], [3, true, []]]);
+});
+
+test("currency matching uses Firefly's explicit alternate amount only once", async () => {
+  const {reconcile} = await import("../src/main/resources/static/reconcile-ledger.js");
+  const date = "2025-01-04";
+  const entry = {journal:"27",date,description:"Shop",currency:"USD",amount:"-9.00"};
+  const foreign = {line:2,date,description:"Shop",currency:"GBP",amount:"-7.00"};
+  const compare = rows => reconcile(rows,[entry],date,date,0);
+  assert.equal(compare([foreign]).journals.size,0);
+  entry.alternateCurrency = "GBP";
+  entry.alternateAmount = "-7.00";
+  assert.equal(compare([foreign]).journals.get(2),"27");
+  const both = compare([foreign,{...entry,line:3}]);
+  assert.equal(both.journals.size,1);
+  assert.equal(both.possibleLines.has(2),true);
 });

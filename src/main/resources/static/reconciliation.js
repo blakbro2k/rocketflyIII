@@ -1,6 +1,6 @@
 import { formatAmount, currencyLabel, refreshCurrencies } from "./currency.js";
 import {initReview} from "./transaction-review.js";
-import {mappingSuggestions, permittedAccounts, directory, prepareMappings, mappingReview, mappingProblems} from "./opposing-accounts.js";
+import {permittedAccounts, directory, groupedReview, mappingProblems} from "./opposing-accounts.js";
 import {setupGuide,targetBalance,validCutoff,openingRange} from "./reconciliation-guide.js";
 import { bindHelp, checkAccount, loadHistory, invalidateHistory, verify } from "./reconciliation-history.js";
 import { recommendDate, closingCandidate, parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
@@ -11,7 +11,7 @@ import { monthPicker } from "./settings.js";
 
 const form = document.querySelector("#audit");
 const account = document.querySelector("#account");
-const shown = units => formatAmount(displayMoney(units), account.selectedOptions[0].dataset.currency);
+const shown = (units, code) => code ? code + " " + displayMoney(units) : formatAmount(displayMoney(units), account.selectedOptions[0].dataset.currency);
 const start = document.querySelector("#start");
 const end = document.querySelector("#end");
 const next = document.querySelector("#continue");
@@ -41,10 +41,12 @@ document.getElementById("existing-start").onclick = () => {
 };
 document.getElementById("retry-opening").onclick = () => form.requestSubmit();
 
+const scopePicker = document.getElementById("scope");
 let revision = 0;
 form.addEventListener("input", () => {
   revision++;
-  end.min = start.value;
+  start.disabled = scopePicker.value === "all";
+  end.min = start.disabled ? "" : start.value;
   openingCheck.hidden = true;
   openingWarning.hidden = true;
   upload.hidden = true;
@@ -64,10 +66,20 @@ form.addEventListener("submit", async event => {
   delete status.dataset.zeroStart;
   status.textContent = "Checking account and dates…";
   try {
-    const dates = new URLSearchParams({start: start.value, end: end.value});
+    const dates = new URLSearchParams({start: start.disabled ? end.value : start.value, end: end.value});
     const audit = await api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation?" + dates);
     if (current !== revision) return;
-    status.textContent = account.selectedOptions[0].text + " · " + audit.start + " through " + audit.end;
+    if (start.disabled) {
+      const first = audit.openingDate?.slice(0,10);
+      if (!first || first > end.value) {
+        status.textContent = first ? "Choose an end date on or after " + first + "." :
+          "No opening date found. Choose a specific date range to continue.";
+        next.disabled = false;
+        return;
+      }
+      start.value = first;
+    }
+    status.textContent = account.selectedOptions[0].text + " · " + start.value + " through " + audit.end;
     if (!audit.openingDate) {
       openingCheck.hidden = false;
       byId("opening-help").hidden = true;
@@ -413,7 +425,8 @@ function renderPage() {
     const tr = body.insertRow(), notes = reviewLabels(row);
     tr.id = "source-" + row.line;
     tr.tabIndex = -1;
-    for (const value of [row.line,row.date,row.transactionDate,row.description,row.amount == null ? "" : shown(row.amount)])
+    for (const value of [row.line,row.date,row.transactionDate,row.description,row.amount == null ? "" :
+      shown(row.amount)])
       tr.insertCell().textContent = value ?? "";
     const cell = tr.insertCell();
     if (notes.length) {
@@ -436,6 +449,12 @@ function renderPage() {
       const outcome = document.createElement("div");
       outcome.textContent = comparison.results.get(row.line);
       cell.append(outcome);
+      const balance = comparison.running?.get(row.line);
+      if (balance != null) {
+        const running = document.createElement("small");
+        running.textContent = "Calculated balance · " + formatAmount(balance,account.selectedOptions[0].dataset.currency);
+        cell.append(running);
+      }
     }
     Array.from(tr.cells).forEach((field, index) => {
       field.dataset.label = headings[index].textContent;
@@ -515,7 +534,7 @@ function updatePreview() {
     byId("closing").value = "";
     targetDate.value = candidate?.date || end.value;
     describeTarget();
-    const errors = report.rows.filter(r => r.problems.length).length;
+    const errors = report.rows.filter(row => row.problems.length).length;
     const outside = report.rows.filter(r => r.outside).length;
     feedback.textContent = errors + " rows with errors · " + outside + " outside the audit period";
     const legend = byId("error-key");
@@ -658,24 +677,27 @@ byId("compare").addEventListener("submit", async event => {
     possible.hidden = !possibleList.childElementCount;
     possible.open = possibleList.childElementCount <= 10;
     possible.querySelector("summary").textContent = "Possible matches to review (" + possibleList.childElementCount + ")";
-    let accounts = [], history = entries;
-    if (missing) {
+    async function loadAccounts() {
       const root = "/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/";
       const before = new Date(start.value + "T00:00:00Z");
       before.setUTCDate(before.getUTCDate() - tolerance - 1);
       const last = before.toISOString().slice(0,10);
       before.setUTCDate(before.getUTCDate() - 89);
       const prior = new URLSearchParams({start:before.toISOString().slice(0,10),end:last,tolerance:0});
-      const [permitted, earlier] = await Promise.all([
-        api(root + "counterparties"), api(root + "ledger?" + prior).catch(() => null)
-      ]);
+      const earlier = await api(root + "ledger?" + prior).catch(() => null);
       if (version !== comparisonVersion) return;
-      accounts = permittedAccounts(permitted, account.value);
-      if (earlier) history = entries.concat(earlier);
-      byId("mapping-history").textContent = earlier ? "" :
-        "Earlier history unavailable. Suggestions use account names and the current comparison only.";
+      const rows = bank.filter(r=>comparison.results.get(r.line)==="No Firefly match found")
+        .map(r=>({line:r.line,description:r.description,outgoing:r.amount.startsWith("-")}));
+      const history = entries.concat(earlier || []).filter(e=>e.counterpartyId).slice(0,20000)
+        .map(e=>({description:e.description,id:e.counterpartyId}));
+      const result = await api(root + "counterparties","POST",{rows,history});
+      if (version !== comparisonVersion) return;
+      byId("mapping-history").textContent = earlier ? "" : "Earlier history unavailable. Check the suggested names.";
+      return {accounts:permittedAccounts(result.accounts,account.value),suggestions:result.suggestions};
     }
-    const selection = prepareExport(bank, params, tolerance, accounts, history);
+    const existing = missing ? await loadAccounts().catch(()=>null) : null;
+    if (version !== comparisonVersion) return;
+    const selection = prepareExport(bank, params, tolerance, existing);
     // Only the period backed by a posted balance may enter history and account badges.
     void verify(bank, comparison, {start:start.value, end:effectiveEnd, tolerance, currency,
       ...checkpoint, requestedEnd:end.value}, () => version === comparisonVersion, selection, review);
@@ -685,7 +707,66 @@ byId("compare").addEventListener("submit", async event => {
   }
 });
 
-function prepareExport(bank, params, tolerance, accounts, history) {
+function showCurrencyNotice(chosen, currency) {
+    const notice = byId("currency-notice");
+    notice.replaceChildren();
+    const selected = new Set(chosen);
+    const mixed = report.rows.flatMap((row,index) => row.foreignCurrency && selected.has(row) ? [index] : []);
+    if (mixed.length) {
+      const warning = document.createElement("div");
+      warning.className = "warning";
+      const title = document.createElement("strong");
+      title.textContent = "Mixed currencies detected";
+      const codes = [...new Set([currency,...mixed.map(i=>report.rows[i].foreignCurrency)])];
+      warning.append(title, " – " + codes.join(", ") + ". Confirm that the mapped amounts are already in " +
+        currency + " and any exchange conversions are correct. Rocketfly exports these amounts without converting them.",document.createElement("br"));
+      const link = document.createElement("a");
+      link.href = "#currency-review";
+      link.textContent = "Review mixed-currency transactions (" + mixed.length + ")";
+      link.onclick = event => {
+        event.preventDefault();
+        const dialog = document.createElement("dialog");
+        dialog.id = "currency-review";
+        dialog.setAttribute("aria-label","Review mixed-currency transactions");
+        dialog.style.maxWidth = "min(90vw, 44rem)";
+        const back = document.createElement("button");
+        back.type = "button";
+        back.textContent = "← Back to reconciliation";
+        back.onclick = () => dialog.close();
+        dialog.onclose = () => dialog.remove();
+        dialog.append(back);
+        let offset = 0;
+        const more = document.createElement("button");
+        more.type = "button";
+        more.textContent = "Show more";
+        function showRows() {
+          for (const i of mixed.slice(offset,offset+25)) {
+            const heading = document.createElement("h3");
+            heading.textContent = "Line " + report.rows[i].line;
+            dialog.append(heading);
+            records[i+1].fields.forEach((value,j) => {
+              const field = document.createElement("div");
+              field.style.whiteSpace = "pre-wrap";
+              field.style.overflowWrap = "anywhere";
+              field.textContent = records[0].fields[j] + ": " + value;
+              dialog.append(field);
+            });
+          }
+          offset += 25;
+          if (offset < mixed.length) dialog.append(more);
+          else more.remove();
+        }
+        more.onclick = showRows;
+        showRows();
+        document.body.append(dialog);
+        dialog.showModal();
+      };
+      warning.append(link);
+      notice.append(warning);
+    }
+}
+
+function prepareExport(bank, params, tolerance, existing) {
 
   const stage = importStage(report.rows, comparison.results);
   const {eligible,held,groups} = stage;
@@ -697,14 +778,17 @@ function prepareExport(bank, params, tolerance, accounts, history) {
   if (standard) report.standardLines = [...new Set([...(report.standardLines || []), ...eligible.map(row => row.line)])];
   const completed = !standard && !!report.standardLines?.every(line => comparison.journals.has(line));
   const candidates = standard ? eligible : groups.flatMap(group => group.missing);
-  const index = directory(accounts);
-  const missingLines = new Set(candidates.map(row=>row.line));
-  const suggestions = mappingSuggestions(bank.filter(row=>missingLines.has(row.line)),history,accounts);
-  prepareMappings(candidates,suggestions,index);
-  const review = mappingReview(byId("mapping-review"),accounts,index,suggestions,update,shown);
+  const mappingToggle = byId("map-accounts");
+  mappingToggle.checked = !!report.custom;
+  mappingToggle.onchange = () => { report.custom = mappingToggle.checked; update(); };
+  const review = existing && groupedReview(byId("mapping-review"), candidates, existing, update, shown);
+  if (!review) {
+    byId("mapping-review").replaceChildren();
+    byId("mapping-history").textContent = "Account lookup unavailable. Compare again before exporting.";
+  }
   const previous = report.receipt;
   const restored = resumeBatch(previous, scope(comparison.results),
-    report.rows, owner, !standard, auditTag);
+    report.rows, owner, !standard, auditTag, true);
   report.receipt = restored;
   let guide;
   byId("export-again").onclick = () => {
@@ -750,21 +834,28 @@ function prepareExport(bank, params, tolerance, accounts, history) {
   const list = byId("export-rows");
   const buttons = [byId("export-csv"), byId("export-json")];
   const selection = {notify:null};
+  selection.running = values => {
+    comparison.running = new Map(bank.map((row,i)=>[row.line,values[i]]));
+    renderPage();
+  };
   let selectionVersion = 0;
 
   function update(keepFocus=false) {
     selectionVersion++;
     byId("export-status").textContent = "";
-    const net = [...approved].reduce((sum,row) => sum + row.amount, 0n);
-    byId("verified-count").textContent = approved.size + " of " + held +
-      " missing repeats selected · Net change " + shown(net);
-    selection.count = approved.size + selected.size;
-    selection.unresolved = review(candidates.filter(row=>selected.has(row) || approved.has(row)),keepFocus);
-    selection.net = [...selected].reduce((total,row) => total + row.amount,net);
-    selection.netThrough = cutoff => [...selected, ...approved]
-      .filter(row => row.date <= cutoff).reduce((total,row) => total + row.amount,0n);
+    byId("verified-count").textContent = approved.size + " of " + held + " missing repeats selected";
+    const chosen = [...selected,...approved];
+    selection.count = chosen.length;
+    showCurrencyNotice(chosen, owner.currency);
+    selection.unresolved = review?.(chosen, keepFocus, mappingToggle.checked) ?? 1;
+    selection.newAccounts = new Set(chosen.filter(r=>r.opposing && !r.opposing.id).map(r=>r.opposing.name)).size;
+    byId("account-options").hidden = !mappingToggle.checked && !selection.unresolved && !selection.newAccounts;
+    byId("default-opposing").textContent = selection.unresolved ? "Choose an account for each unresolved merchant." :
+      selection.newAccounts ? "Confirm new accounts. Firefly will create them when you import." :
+      "All selected transactions have existing accounts.";
+    if (!keepFocus) selection.movements = chosen.map(row=>({date:row.date,amount:displayMoney(row.amount)}));
     selection.approved = approved.size;
-    selection.notify?.();
+    if (!keepFocus) selection.notify?.();
     if (guide) {
       report.receipt = null;
       byId("batch-status").textContent = "";
@@ -817,7 +908,7 @@ function prepareExport(bank, params, tolerance, accounts, history) {
   return selection;
 
   async function download(ext, verified) {
-    const version = comparisonVersion, selection = selectionVersion;
+    const version = comparisonVersion, revision = selectionVersion;
     if (verified === standard) return;
     const rows = report.rows.filter(row => (verified ? approved : selected).has(row));
     if (!rows.length || selection.unresolved || (verified && !groups.length)) return;
@@ -827,7 +918,7 @@ function prepareExport(bank, params, tolerance, accounts, history) {
         api(endpoint + params),
         api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/counterparties")
       ]);
-      if (version !== comparisonVersion || selection !== selectionVersion) return;
+      if (version !== comparisonVersion || revision !== selectionVersion) return;
       if (mappingProblems(rows,directory(permittedAccounts(permitted,owner.id))).size) {
         report.receipt = null;
         clearComparison();
@@ -849,8 +940,8 @@ function prepareExport(bank, params, tolerance, accounts, history) {
       }
       if (!auditTag) { await resolveTag(); byId("export-status").textContent = "Review the audit tag, then download again."; return; }
       if (await resolveTag()) { byId("export-status").textContent = "Audit tag changed. Review it and download again."; return; }
-      if (version !== comparisonVersion || selection !== selectionVersion) return;
-      const files = importFiles(rows, owner, verified, auditTag);
+      if (version !== comparisonVersion || revision !== selectionVersion) return;
+      const files = importFiles(rows, owner, verified, auditTag, true);
       tagLocked = true; byId("audit-name").disabled = true;
       const url = URL.createObjectURL(new Blob([files[ext]], {
         type:ext === "csv" ? "text/csv;charset=utf-8" : "application/json"

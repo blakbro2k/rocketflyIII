@@ -49,7 +49,11 @@ public class ReconciliationHistory {
         this.accounts = accounts;
     }
 
-    public record Row(LocalDate date, String amount, String description, String journal, boolean possible, Boolean repeat) {}
+    public record Row(LocalDate date, String amount, String description, String journal, boolean possible, Boolean repeat, String currency) {
+        public Row(LocalDate date, String amount, String description, String journal, boolean possible, Boolean repeat) {
+            this(date, amount, description, journal, possible, repeat, null);
+        }
+    }
     public record Audit(LocalDate start, LocalDate end, String currency, int tolerance, String closing, LocalDate balanceDate, List<Row> rows) {}
     public record Summary(long checkedAt, LocalDate start, LocalDate end, String currency, int tolerance,
             LocalDate balanceDate, int bankRows, int matched, int possible, int additional, String bankClose, String ledgerClose,
@@ -159,20 +163,36 @@ public class ReconciliationHistory {
         return value.isBlank() ? null : money(value);
     }
 
+    private static boolean descriptionMatches(Row row, String description, String date) {
+        String stored = normalize(description);
+        return stored.equals(normalize(row.description()))
+                || (row.date().toString().equals(date)
+                        && stored.equals(normalize(row.description().replace("\r", "").replace("\n", ""))));
+    }
+
     private static String normalize(String text) {
         return text.strip().replaceAll("(?U)\\s+", " ").toLowerCase(Locale.ROOT);
     }
 
+    public record BalanceReview(String calculatedClose, String ledgerGap, String targetGap) {}
+
     public record Result(String outcome, String bankOpen, String ledgerOpen, String bankClose,
             String ledgerClose, String difference, boolean noOpening, boolean boundary, int additional,
-            String openingDate, boolean initialIncluded, String fireflyUrl, List<FireflyAccountService.LedgerEntry> ledger,
-            ReconciliationGuidanceService.Guidance guidance) {}
+            String openingDate, boolean initialIncluded, List<String> running, String fireflyUrl, List<FireflyAccountService.LedgerEntry> ledger,
+            ReconciliationGuidanceService.Guidance guidance, BalanceReview review) {}
 
     private static String plain(BigDecimal amount) {
         return amount == null ? null : amount.toPlainString();
     }
 
-    @PostMapping(PATH)
+    // Same account and utility authorization as verification, without any history writes.
+    @PostMapping(value = PATH, params = "projection")
+    public StatementBalances.Projection project(@RequestBody StatementBalances.Selection selection) {
+        // This operation only evaluates the supplied snapshot. Never fetch all accounts per checkbox.
+        return StatementBalances.project(selection);
+    }
+
+    @PostMapping(value = PATH, params = "!projection")
     public Result verify(@PathVariable long id, @RequestAttribute Scope scope, @RequestAttribute Profile profile,
             @RequestBody Audit audit) {
         requireAsset(id);
@@ -194,12 +214,11 @@ public class ReconciliationHistory {
         int matched = 0, possible = 0, repeats = 0;
         var missingNet = BigDecimal.ZERO;
         boolean boundary = false;
-        var net = BigDecimal.ZERO;
         for (var row : audit.rows()) {
             require(row != null && row.date() != null && !row.date().isBefore(start) && !row.date().isAfter(asOf)
                     && row.description() != null);
+            require(row.currency() == null || audit.currency().equals(row.currency()));
             var amount = money(row.amount());
-            net = net.add(amount);
             if (row.journal() == null) {
                 if (row.possible()) possible++;
                 else {
@@ -210,7 +229,7 @@ public class ReconciliationHistory {
             }
             var entry = remaining.remove(row.journal());
             if (!(entry != null && !row.possible() && amount.compareTo(money(entry.amount())) == 0
-                    && normalize(row.description()).equals(normalize(entry.description()))))
+                    && descriptionMatches(row, entry.description(), entry.date())))
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Ledger match changed");
             var date = LocalDate.parse(entry.date());
             require(Math.abs(ChronoUnit.DAYS.between(row.date(), date)) <= audit.tolerance());
@@ -225,11 +244,12 @@ public class ReconciliationHistory {
             additional++;
             extraNet = extraNet.add(money(entry.amount()));
         }
-        var open = close.subtract(net);
         var prior = start.minusDays(1);
         var ledgerOpen = balance(client.getDatedAccount(id, prior), prior, audit.currency());
         if (snapshot.initial() != null && ledgerOpen != null)
             ledgerOpen = ledgerOpen.add(money(snapshot.initial().toPlainString()));
+        var statement = StatementBalances.calculate(audit.rows(), ledgerOpen, close);
+        var open = statement.impliedOpening();
         var last = client.getDatedAccount(id, asOf);
         require(audit.currency().equals(last.path("currency_code").asText("")));
         var ledgerClose = balance(last, asOf, audit.currency());
@@ -237,14 +257,18 @@ public class ReconciliationHistory {
         int missing = audit.rows().size() - matched - possible;
         var check = new BalanceCheck(open, ledgerOpen, close, ledgerClose, missing, possible,
                 possible == 0 ? additional : 0, boundary);
+        // The expected close is independent of the ledger opening plus mapped activity.
+        var calculated = ledgerOpen == null ? null : ledgerOpen.add(close.subtract(open));
+        var review = new BalanceReview(plain(calculated), plain(BalanceCheck.difference(calculated, ledgerClose)),
+                plain(BalanceCheck.difference(close, calculated)));
         String outcome = check.outcome();
         if ("Reconciled".equals(outcome)) {
             recordCompletion(id, profile.username(), audit, open, close);
         }
         return new Result(outcome, plain(open), plain(ledgerOpen), plain(close), plain(ledgerClose),
                 plain(BalanceCheck.difference(close, ledgerClose)), noOpening, boundary, additional,
-                last.path("opening_balance_date").asText(""), snapshot.initial() != null, scope.admin() ? fireflyUrl : null, ledger,
-                ReconciliationGuidanceService.explain(check, additional, extraNet, missingNet, repeats));
+                last.path("opening_balance_date").asText(""), snapshot.initial() != null, statement.running(), scope.admin() ? fireflyUrl : null, ledger,
+                ReconciliationGuidanceService.explain(check, additional, extraNet, missingNet, repeats), review);
     }
 
     // A repeat check must still read the ledger. Deduplicate only after verification.

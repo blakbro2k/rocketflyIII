@@ -20,9 +20,11 @@ test('#92 independently validate identifiers and use mapped home amount', () => 
     ['1234,USD','5678,USD','1234,EUR',','].map(fields=>
       '2025-01-10,Cafe,'+fields+',99,-5,6789').join('\n'));
   const result = preview(data,{date:0,description:1,account:2,currency:3,amount:5},audit);
-  assert.deepEqual(result.rows.map(r=>r.problems),[[],['Account mismatch'],['Currency mismatch'],[]]);
-  assert.equal(result.eligible,2);
-  assert.equal(result.outgoing,amount('10'));
+  assert.deepEqual(result.rows.map(r=>r.problems),[[],['Account mismatch'],[],[]]);
+  assert.equal(result.rows[2].foreignCurrency,'EUR');
+  assert.ok(result.rows[2].repeat);
+  assert.equal(result.eligible,3);
+  assert.equal(result.outgoing,amount('15'));
   assert.ok(result.rows[0].repeat && result.rows[3].repeat);
 });
 

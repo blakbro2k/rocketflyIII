@@ -16,7 +16,73 @@ function groups(rows) {
 }
 const dayNumber = date => Date.parse(date + "T00:00:00Z") / 86400000;
 export function reconcile(bank, ledger, start, end, tolerance) {
-  const bankGroups = groups(bank), ledgerGroups = groups(ledger);
+  const result = matchCurrencies(bank,ledger,start,end,tolerance);
+  // An importer may have retained the reference but posted in another currency.
+  // Hold such rows for review without treating equal numbers as an exchange rate.
+  const references = new Map();
+  function key(row) {
+    const id = (row.description || "").match(/ID:\s*([a-z0-9-]{8,64})\s*$/i);
+    return id && JSON.stringify([id[1].toUpperCase(),row.date,row.amount.startsWith("-")]);
+  }
+  for (const entry of ledger) {
+    const ref = key(entry);
+    if (!ref) continue;
+    if (!references.has(ref)) references.set(ref,[]);
+    references.get(ref).push(entry);
+  }
+  const held = new Set();
+  for (const row of bank) {
+    if (result.results.get(row.line) !== "No Firefly match found") continue;
+    const candidates = references.get(key(row))?.filter(e=>e.currency !== row.currency);
+    if (!candidates?.length) continue;
+    result.possibleLines.add(row.line);
+    candidates.forEach(e=>held.add(e.journal));
+    const examples = candidates.slice(0,5).map(e=>"Firefly #" + e.journal + " (" + e.currency + " " + e.amount + ")");
+    result.results.set(row.line,"Possible match · Same transaction ID, different currency · " + examples.join(", ") +
+      ". Check the posted amount before importing again.");
+  }
+  result.unmatched = result.unmatched.filter(e=>!held.has(e.journal));
+  return result;
+}
+function matchCurrencies(bank, ledger, start, end, tolerance) {
+  // A Firefly journal can describe both sides of one currency exchange.
+  const codes = new Set(bank.map(row => row.currency));
+  const alternates = ledger.filter(e => e.alternateAmount && codes.has(e.alternateCurrency))
+    .map(e => ({...e,currency:e.alternateCurrency,amount:e.alternateAmount}));
+  if (alternates.length) {
+    const primary = matchRows(bank,ledger,start,end,tolerance);
+    const secondary = matchRows(bank,alternates,start,end,tolerance);
+    const claimed = new Set(primary.journals.values());
+    const reserved = new Set();
+    for (const row of bank) {
+      const line = row.line;
+      if (primary.journals.has(line) || primary.possibleLines.has(line)) continue;
+      const journal = secondary.journals.get(line);
+      if (journal && claimed.has(journal)) {
+        primary.results.set(line,"Possible match · Firefly #" + journal);
+        primary.possibleLines.add(line);
+      } else if (journal || secondary.possibleLines.has(line)) {
+        primary.results.set(line,secondary.results.get(line));
+        if (journal) primary.journals.set(line,journal);
+        else primary.possibleLines.add(line);
+      }
+    }
+    const available = new Set(secondary.unmatched.map(e=>e.journal));
+    for (const e of alternates) if (!available.has(e.journal)) reserved.add(e.journal);
+    primary.unmatched = primary.unmatched.filter(e=>!reserved.has(e.journal));
+    return primary;
+  }
+  return matchRows(bank,ledger,start,end,tolerance);
+}
+function matchRows(bank,ledger,start,end,tolerance) {
+  const ledgerGroups = groups(ledger);
+  // Some importers remove line breaks inside quoted CSV descriptions.
+  // Prefer the ordinary match and keep the original row for export and verification.
+  const bankGroups = groups(bank.map(row => {
+    if (!/[\r\n]/.test(row.description) || ledgerGroups.has(identity(row))) return row;
+    const joined = {...row, description:row.description.replace(/[\r\n]/g, "")};
+    return ledgerGroups.has(identity(joined)) ? joined : row;
+  }));
   const journals = new Map(), possibleLines = new Set();
   const results = new Map(), used = new Set(), pending = new Set();
   function pair(bankRows, entries) {

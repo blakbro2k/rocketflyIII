@@ -41,17 +41,23 @@ export function importStage(rows, results) {
   return {eligible, held, groups};
 }
 
-export function importFiles(rows, account, verified = false, tag = "") {
+export function defaultOpposing(account, outgoing) {
+  const suffix = (outgoing ? " Expenses" : " Revenue") + " (#" + account.id + ")";
+  return Array.from(account.name.trim()).slice(0, 255 - suffix.length).join("") + suffix;
+}
+
+export function importFiles(rows, account, verified = false, tag = "", mapped = true) {
   if (rows.some(row => Boolean(row.repeat) !== verified || row.outside || row.problems.length))
     throw Error("Keep standard and verified repeat files separate.");
   const id = Number(account.id);
   if (!rows.length || !Number.isSafeInteger(id) || id <= 0) throw Error("Select missing rows and a valid account.");
-  const fields = tag ? [...columns, ["Audit tag", "tags-comma"]] : columns;
+  const fields = [...columns];
+  if (tag) fields.push(["Audit tag", "tags-comma"]);
   const opposingColumn = fields.findIndex(([,role])=>role === "opposing-name");
   const mappings = new Map();
   const lines = [csvLine(fields.map(([name]) => name))];
   for (const row of rows) {
-    const opposing = row.opposing;
+    const opposing = mapped ? row.opposing : {name:defaultOpposing(account, row.amount < 0n)};
     if (!opposing?.name?.trim()) throw Error("Resolve the opposing account for line " + row.line + ".");
     const target = opposing.id == null ? null : Number(opposing.id);
     if (target != null && (!Number.isSafeInteger(target) || target <= 0 || target === id))
@@ -86,12 +92,12 @@ export function batchScope(stage, results, account, params, tag) {
   return JSON.stringify([account.id, account.name, account.currency, params.toString(), tag, standard, outstanding]);
 }
 
-export function resumeBatch(receipt, scope, rows, account, verified, tag) {
+export function resumeBatch(receipt, scope, rows, account, verified, tag, mapped = true) {
   if (!receipt || !scope || receipt.scope !== scope) return null;
   const selected = rows.filter(row => receipt.lines.has(row.line));
   if (!selected.length || selected.length !== receipt.lines.size) return null;
-  if (selected.some(row=>!row.opposing)) return null;
-  const files = importFiles(selected, account, verified, tag);
+  if (mapped && selected.some(row=>!row.opposing)) return null;
+  const files = importFiles(selected, account, verified, tag, mapped);
   return files.csv === receipt.csv && files.json === receipt.json ? receipt : null;
 }
 

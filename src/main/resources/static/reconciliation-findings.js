@@ -105,12 +105,15 @@ export function renderFindings(root,bank,check,options,selection,comparison) {
   if (f.missing.length) {
     const projection = note("");
     projection.setAttribute("role","status");
-    selection.notify = () => {
-      const p = projectImport(check,selection,options.balanceDate);
-      const change = "Selected transactions · " + money(selection.net) + ". ";
+    selection.showProjection = p => {
+      if (!p) {
+        projection.textContent = "Projection unavailable.";
+        return;
+      }
+      const change = "Selected transactions · " + money(p.net) + ". ";
       if (!selection.count) {
         projection.textContent = "No transactions selected." + (p && p.gap ? " Firefly remains " + money(p.gap < 0n ? -p.gap : p.gap) + (p.gap > 0n ? " below" : " above") + " the bank." : "");
-      } else if (!p) {
+      } else if (p.gap == null) {
         projection.textContent = change + "The projected balance is unavailable.";
       } else if (p.gap === 0n) {
         projection.textContent = "After this import, Firefly III should match the bank at " +
@@ -121,7 +124,7 @@ export function renderFindings(root,bank,check,options,selection,comparison) {
           (p.gap > 0n ? " below" : " above") + " the bank.";
       }
     };
-    selection.notify();
+
   }
   if (f.overlap) {
       const date = f.overlap[0].date;
@@ -132,13 +135,6 @@ export function renderFindings(root,bank,check,options,selection,comparison) {
   }
   if (!f.missing.length) button(root,"Compare again",() => document.getElementById("compare").requestSubmit());
   return f;
-}
-
-export function projectImport(check,selection,cutoff) {
-  if (check.bankClose == null || check.ledgerClose == null) return null;
-  const net = cutoff && selection.netThrough ? selection.netThrough(cutoff) : selection.net;
-  const close = units(check.ledgerClose) + net;
-  return {close,gap:units(check.bankClose)-close};
 }
 
 function loanPair(entry,related) {

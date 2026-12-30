@@ -40,7 +40,7 @@ test('#114 browser files survive partial imports, repeats and stale verification
   expect(Number(partial.ledgerClose)).toBe(100);
   expect(partial.additional).toBe(0);
   expect(partial.outcome).toBe('Unreconciled');
-  const csv = 'Date,Description,Amount\n2025-01-02,Shop,-10\n2025-01-03,Cafe,-2.5\n2025-01-03,Cafe,-2.5\n2025-01-03,Cafe,-2.5\n2025-01-05,Bakery,-5';
+  const csv = 'Date,Description,Amount\n2025-01-02,Shop,-10\n2025-01-03,Cafe,-2.5\n2025-01-03,Cafe,-2.5\n2025-01-03,Cafe,-2.5\n2025-01-05,"Bakery\nID: TEST12345",-5';
   await previewStatement(page, asset, csv);
   await page.fill('#closing','77.5');
   await page.fill('#balance-date','2025-01-31');
@@ -58,7 +58,7 @@ test('#114 browser files survive partial imports, repeats and stale verification
   // Map and export only Shop first: Bakery must remain after the partial import.
   await page.locator('#export-review summary').click();
   await page.locator('#export-rows input').last().uncheck();
-  await page.selectOption('#mapping-review [data-line="2"] select', expenses.Shop);
+  await expect(page.locator('#map-accounts')).not.toBeChecked();
   const tags = new Set();
   async function importDownloads(verified, expectedDescriptions, expectedBalance) {
     await page.click('#guide-continue');
@@ -78,6 +78,7 @@ test('#114 browser files survive partial imports, repeats and stale verification
     for (const row of rows) tags.add(row.fields.at(-1));
     expect(tags.size).toBe(1);
     const config = JSON.parse(content.json);
+    if (expectedBalance === 85) expect(config.roles).toContain('opposing-name');
     expect(config.duplicate_detection_method).toBe(verified ? 'none' : 'classic');
     expect(rows.map(r=>r.fields[2]).sort()).toEqual(expectedDescriptions.sort());
     // Execute the external importer on the exact downloaded files.
@@ -87,8 +88,9 @@ test('#114 browser files survive partial imports, repeats and stale verification
     const entries = (await firefly(`accounts/${asset}/transactions?start=2025-01-01&end=2025-01-31`))
       .data.flatMap(x=>x.attributes.transactions);
     const tagged = entries.filter(x=>x.tags.includes([...tags][0]));
-    expect(tagged.map(x=>x.description).sort()).toEqual(
-      expectedBalance === 85 ? ['Shop'] : expectedBalance === 80 ? ['Bakery','Shop'] : ['Bakery','Cafe','Shop']);
+    if (expectedBalance === 85) expect(tagged[0].destination_name).toBe('Shop');
+    expect(tagged.map(x=>x.description.replace(/[\r\n]/g,'')).sort()).toEqual(
+      expectedBalance === 85 ? ['Shop'] : expectedBalance === 80 ? ['BakeryID: TEST12345','Shop'] : ['BakeryID: TEST12345','Cafe','Shop']);
     expect(new Set(entries.map(x=>x.transaction_journal_id)).size).toBe(entries.length);
     const snapshot = await firefly(`accounts/${asset}?date=2025-01-31`);
     expect(Number(snapshot.data.attributes.current_balance)).toBe(expectedBalance);
@@ -97,9 +99,11 @@ test('#114 browser files survive partial imports, repeats and stale verification
   await compare(page);
   await expect(page.locator('#export-rows input')).toHaveCount(1);
   await expect(page.locator('#export-rows')).toContainText('Bakery');
+  await page.check('#map-accounts');
   await page.selectOption('#mapping-review [data-line="6"] select',expenses.Bakery);
-  await importDownloads(false,['Bakery'],80);
-  await compare(page);
+  await importDownloads(false,['Bakery\nID: TEST12345'],80);
+  const afterBakery = await compare(page);
+  expect(afterBakery.payload.rows.find(r=>r.date==='2025-01-05').journal).toBeTruthy();
   await expect(page.locator('#verified-panel')).toBeVisible();
   await expect(page.locator('#verified-rows')).toContainText('all 3 separate transactions');
   await page.locator('#verified-rows input').check();

@@ -1,6 +1,6 @@
 import { formatAmount } from "./currency.js";
 import {amount, displayMoney} from "./bank-csv.js";
-import {renderFindings, projectImport} from "./reconciliation-findings.js";
+import {renderFindings} from "./reconciliation-findings.js";
 import { api } from "./access-ui.js";
 
 const byId = id => document.getElementById(id);
@@ -106,19 +106,52 @@ function nextSteps(guidance, later, currency) {
   steps.hidden = !guidance && !later && byId("ledger-only").hidden;
 }
 
+function balanceReview(check, options) {
+  const {calculatedClose,ledgerGap,targetGap} = check.review;
+  const fmt = n => money(n,options.currency);
+  const magnitude = n => fmt(n?.replace(/^-/,""));
+  const zero = n => n != null && /^-?0+([.]0+)?$/.test(n);
+  const rows = byId("balance-rows");
+  rows.replaceChildren();
+  for (const values of [
+    ["Opening",check.ledgerOpen,check.ledgerOpen,check.ledgerOpen == null ? null : "0"],
+    ["Closing",check.ledgerClose,calculatedClose,ledgerGap]
+  ]) {
+    const tr = rows.insertRow();
+    values.forEach((value,i)=>{ tr.insertCell().textContent = i === 0 ? value : i === 3 ? magnitude(value) : fmt(value); });
+  }
+  const verdict = calculatedClose == null ? "Opening balance unavailable. The CSV closing balance could not be calculated." :
+    (zero(ledgerGap) ? "Firefly and Rocketfly agree at " + fmt(calculatedClose) + ". " :
+      "Rocketfly calculates a closing balance of " + fmt(calculatedClose) + ". ") +
+    (zero(targetGap) ? "The CSV supports the expected closing balance." :
+      "The CSV does not support the expected closing balance of " + fmt(check.bankClose) + ".");
+  byId("balance-context").textContent = byId("account").selectedOptions[0].text + " · " + options.start + " through " + options.balanceDate;
+  byId("balance-verdict").textContent = verdict;
+  byId("balance-inferred").textContent = "Opening balance implied by the expected close and CSV activity · " + fmt(check.bankOpen);
+  byId("balance-expected").textContent = "Expected closing balance · " + fmt(check.bankClose);
+  const gap = byId("balance-discrepancy");
+  gap.textContent = "Difference from expected · " + magnitude(targetGap) +
+    (targetGap == null || zero(targetGap) ? "" : targetGap.startsWith("-") ? " above" : " below");
+  gap.className = targetGap == null ? "" : zero(targetGap) ? "balance-gap-zero" : "balance-gap-nonzero";
+  byId("balance-counts").textContent = byId("comparison-status").textContent;
+  byId("balance-review-link").hidden = false;
+  return zero(ledgerGap) && targetGap != null && !zero(targetGap) ? verdict + " " + gap.textContent : "";
+}
+
 export async function verify(bank, comparison, options, current, selection, review) {
   const panel = byId("verification");
   panel.hidden = false;
   panel.className = "pending";
   panel.textContent = "Checking transactions and balances against Firefly III…";
-  const rows = bank.map(({line,date,amount,description,repeat}) => {
+  const rows = bank.map(({line,date,amount,description,repeat,currency}) => {
     const journal = comparison.journals.get(line) ?? null;
-    return {date, amount, repeat, description:journal ? description : "", journal, possible:comparison.possibleLines.has(line)};
+    return {date, amount, repeat, currency, description:journal ? description : "", journal, possible:comparison.possibleLines.has(line)};
   });
   try {
     const {requestedEnd, ...verificationOptions} = options;
     const check = await api(endpoint(byId("account").value), "POST", {...verificationOptions,rows});
     if (!current()) return;
+    selection.running(check.running);
     const title = document.createElement("strong");
     const matched = check.outcome === "Reconciled" || check.outcome === "Matched through CSV";
     title.textContent = matched ? "Transactions and balances verified from " + options.start + " through " + options.balanceDate + "."
@@ -126,6 +159,8 @@ export async function verify(bank, comparison, options, current, selection, revi
     panel.className = matched ? "verified" :
       check.outcome === "Unreconciled" ? "discrepancy" : "pending";
     panel.replaceChildren(title);
+    const discrepancySummary = balanceReview(check,options);
+    if (discrepancySummary) title.textContent = discrepancySummary;
     function line(text) {
       const item = document.createElement("div");
       item.textContent = text;
@@ -150,6 +185,7 @@ export async function verify(bank, comparison, options, current, selection, revi
     date.textContent = check.initialIncluded
       ? "Opening includes the initial balance recorded on " + options.start + ". Closing balance as of " + options.balanceDate + "."
       : balanceDates(options.start, options.balanceDate, check.openingDate);
+    const later = comparison.unmatched.some(entry => entry.date > options.balanceDate);
     function metric(label) {
       const row = document.createElement("p");
       row.className = "balance-metric";
@@ -171,11 +207,33 @@ export async function verify(bank, comparison, options, current, selection, revi
     bindHelp(help, explanation);
     discrepancy.row.firstChild.append(help);
     const units = value => amount(String(value).replace(/(\.\d{8})0+$/, "$1"));
-    const later = comparison.unmatched.some(entry => entry.date > options.balanceDate);
     const shown = n => formatAmount(displayMoney(n), options.currency);
-    function updateProjection() {
-      const net = selection.netThrough?.(options.balanceDate) ?? 0n;
-      const {close, gap} = projectImport(check, {net}) ?? {};
+    let requestId = 0;
+    async function updateProjection() {
+      const id = ++requestId;
+      let result;
+      if (selection.count) {
+        balances.children[11].textContent = adjustment.value.textContent = discrepancy.value.textContent = "…";
+        explanation.textContent = "Calculating selected imports…";
+        selection.showProjection?.(null);
+        try {
+          result = await api(endpoint(byId("account").value) + "?projection","POST",{
+            cutoff:options.balanceDate,bankClose:check.bankClose,ledgerClose:check.ledgerClose,rows:selection.movements
+          });
+        } catch {
+          if (!current() || id !== requestId) return;
+          balances.children[11].textContent = adjustment.value.textContent = discrepancy.value.textContent = "Unavailable";
+          explanation.textContent = "Compare again to retry the projection.";
+          return;
+        }
+        if (!current() || id !== requestId) return;
+      } else {
+        result = {net:"0",close:check.ledgerClose,gap:check.difference};
+      }
+      const net = units(result.net);
+      const close = result.close == null ? null : units(result.close);
+      const gap = result.gap == null ? null : units(result.gap);
+      selection.showProjection?.({net,close,gap});
       balances.children[7].textContent = money(check.ledgerOpen, options.currency);
       balances.children[11].textContent = close == null ? "Unavailable" : shown(close);
       adjustment.value.textContent = shown(net);
@@ -189,7 +247,7 @@ export async function verify(bank, comparison, options, current, selection, revi
           : "After selected imports, Firefly III would still be " + shown(gap < 0n ? -gap : gap) + (gap > 0n ? " below" : " above") +
             " your bank balance on " + options.balanceDate + ".";
     }
-    updateProjection();
+    if (matched) void updateProjection();
     details.append(balances, date, adjustment.row, discrepancy.row, explanation);
     const counts = document.createElement("p");
     counts.textContent = byId("comparison-status").textContent;
@@ -215,11 +273,11 @@ export async function verify(bank, comparison, options, current, selection, revi
       const f = renderFindings(byId("findings"),bank,check,options,selection,comparison);
       review.prepare(comparison.unmatched, options, check, f?.extra);
       if (!f) { nextSteps(null, false); return; }
-      const notify = selection.notify;
-      selection.notify = () => { notify?.(); updateProjection(); };
+      selection.notify = updateProjection;
+      void updateProjection();
       const guidance = check.guidance;
       panel.className = guidance.severity === "error" ? "discrepancy" : "pending";
-      title.textContent = check.difference != null && units(check.difference) !== 0n
+      if (!discrepancySummary) title.textContent = check.difference != null && units(check.difference) !== 0n
         ? "Firefly III is " + shown(units(check.difference.replace(/^-/, ""))) +
           (check.difference.startsWith("-") ? " above" : " below") + " your bank balance on " + options.balanceDate + "."
         : "Review required";
