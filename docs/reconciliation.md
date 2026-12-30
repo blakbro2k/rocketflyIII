@@ -19,7 +19,7 @@ Choose **Compare with Firefly**. The default posting tolerance is two days. Chec
 
 Review the missing lines and deselect any you want to hold back. The projected closing balance reflects the proposed changes. A zero projected discrepancy still needs verification after import.
 
-Opposing accounts are optional. Leave assignment unchecked to omit that column from both files. To map accounts, enable **Assign opposing accounts** and review each selected line. Suggestions use accessible accounts and transaction history, including up to 90 earlier days. Search by name or ID, or explicitly choose a new name. Check refunds and both sides of possible transfers. The bank description stays intact. The configuration maps existing names to account IDs. New names are left for importer review. Resolve conflicting IDs for one name or split those rows into separate batches.
+Payments and deposits default to separate expense and revenue names based on the source account name and ID. Enable **Customize opposing accounts** for transfers, refunds or individual merchants. When a transaction ID at the end of a description matches on the same date and direction across currencies, review the possible match before importing again. Suggestions use accessible accounts and transaction history, including up to 90 earlier days. Search by name or ID, or explicitly choose a new name. Check refunds and both sides of possible transfers. The bank description stays intact. The configuration maps existing names to account IDs. New names are left for importer review. Resolve conflicting IDs for one name or split those rows into separate batches.
 
 ## 3. Import one pair at a time
 

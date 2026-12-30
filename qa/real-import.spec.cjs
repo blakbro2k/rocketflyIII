@@ -78,7 +78,7 @@ test('#114 browser files survive partial imports, repeats and stale verification
     for (const row of rows) tags.add(row.fields.at(-1));
     expect(tags.size).toBe(1);
     const config = JSON.parse(content.json);
-    if (expectedBalance === 85) expect(config.roles).not.toContain('opposing-name');
+    if (expectedBalance === 85) expect(config.roles).toContain('opposing-name');
     expect(config.duplicate_detection_method).toBe(verified ? 'none' : 'classic');
     expect(rows.map(r=>r.fields[2]).sort()).toEqual(expectedDescriptions.sort());
     // Execute the external importer on the exact downloaded files.
@@ -88,6 +88,7 @@ test('#114 browser files survive partial imports, repeats and stale verification
     const entries = (await firefly(`accounts/${asset}/transactions?start=2025-01-01&end=2025-01-31`))
       .data.flatMap(x=>x.attributes.transactions);
     const tagged = entries.filter(x=>x.tags.includes([...tags][0]));
+    if (expectedBalance === 85) expect(tagged[0].destination_name).toBe('Browser Checking Expenses (#'+asset+')');
     expect(tagged.map(x=>x.description).sort()).toEqual(
       expectedBalance === 85 ? ['Shop'] : expectedBalance === 80 ? ['Bakery','Shop'] : ['Bakery','Cafe','Shop']);
     expect(new Set(entries.map(x=>x.transaction_journal_id)).size).toBe(entries.length);

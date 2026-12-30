@@ -4,7 +4,7 @@ import {mappingSuggestions, permittedAccounts, directory, prepareMappings, mappi
 import {setupGuide,targetBalance,validCutoff,openingRange} from "./reconciliation-guide.js";
 import { bindHelp, checkAccount, loadHistory, invalidateHistory, verify } from "./reconciliation-history.js";
 import { recommendDate, closingCandidate, parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
-import { importStage, importFiles, batchScope, resumeBatch, recordDownload } from "./reconciliation-export.js";
+import { defaultOpposing, importStage, importFiles, batchScope, resumeBatch, recordDownload } from "./reconciliation-export.js";
 import { reconcile } from "./reconcile-ledger.js";
 import { api } from "./access-ui.js";
 import { monthPicker } from "./settings.js";
@@ -781,6 +781,8 @@ function prepareExport(bank, params, tolerance, existing, loadAccounts) {
   }
   let review = existing ? buildReview(existing) : null;
   const mappingToggle = byId("map-accounts");
+  byId("default-opposing").textContent = "By default, payments use “" + defaultOpposing(owner,true) +
+    "” and deposits use “" + defaultOpposing(owner,false) + "”. Customize transfers and refunds before importing.";
   mappingToggle.checked = !!report.mapped;
   let mappingRequest = 0;
   mappingToggle.onchange = async () => {

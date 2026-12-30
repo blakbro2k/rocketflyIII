@@ -47,3 +47,14 @@ test('#114 three identical purchases reserve two distinct journals in either led
     assert.equal(result.possibleLines.size,0);
   }
 });
+
+test("a shared reference across currencies warrants review, never an automatic match", () => {
+  const source = {...row(2),currency:"GBP",description:"Shop\nID: ABC12345678"};
+  const posted = {...entry("42"),description:"Shop USDID: ABC12345678"};
+  const check = reconcile([source],[posted],day,day,0);
+  assert.ok(check.possibleLines.has(2));
+  assert.equal(check.journals.size,0);
+  assert.equal(check.unmatched.length,0);
+  assert.match(check.results.get(2),/Possible match.*USD/);
+  assert.equal(reconcile([source],[entry("43")],day,day,0).possibleLines.size,0);
+});

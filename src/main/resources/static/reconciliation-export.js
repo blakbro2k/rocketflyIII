@@ -41,23 +41,23 @@ export function importStage(rows, results) {
   return {eligible, held, groups};
 }
 
+export function defaultOpposing(account, outgoing) {
+  const suffix = (outgoing ? " Expenses" : " Revenue") + " (#" + account.id + ")";
+  return Array.from(account.name.trim()).slice(0, 255 - suffix.length).join("") + suffix;
+}
+
 export function importFiles(rows, account, verified = false, tag = "", mapped = true) {
   if (rows.some(row => Boolean(row.repeat) !== verified || row.outside || row.problems.length))
     throw Error("Keep standard and verified repeat files separate.");
   const id = Number(account.id);
   if (!rows.length || !Number.isSafeInteger(id) || id <= 0) throw Error("Select missing rows and a valid account.");
-  const fields = mapped ? [...columns] : columns.slice(0,-1);
+  const fields = [...columns];
   if (tag) fields.push(["Audit tag", "tags-comma"]);
   const opposingColumn = fields.findIndex(([,role])=>role === "opposing-name");
   const mappings = new Map();
   const lines = [csvLine(fields.map(([name]) => name))];
   for (const row of rows) {
-    if (!mapped) {
-      lines.push(csvLine([row.line,row.date,row.description,displayMoney(row.amount),
-        row.foreignCurrency || account.currency,account.name,...(tag ? [tag] : [])]));
-      continue;
-    }
-    const opposing = row.opposing;
+    const opposing = mapped ? row.opposing : {name:defaultOpposing(account, row.amount < 0n)};
     if (!opposing?.name?.trim()) throw Error("Resolve the opposing account for line " + row.line + ".");
     const target = opposing.id == null ? null : Number(opposing.id);
     if (target != null && (!Number.isSafeInteger(target) || target <= 0 || target === id))

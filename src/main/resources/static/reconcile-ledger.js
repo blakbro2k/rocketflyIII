@@ -16,6 +16,35 @@ function groups(rows) {
 }
 const dayNumber = date => Date.parse(date + "T00:00:00Z") / 86400000;
 export function reconcile(bank, ledger, start, end, tolerance) {
+  const result = matchCurrencies(bank,ledger,start,end,tolerance);
+  // An importer may have retained the reference but posted in another currency.
+  // Hold such rows for review without treating equal numbers as an exchange rate.
+  const references = new Map();
+  function key(row) {
+    const id = (row.description || "").match(/ID:\s*([a-z0-9-]{8,64})\s*$/i);
+    return id && JSON.stringify([id[1].toUpperCase(),row.date,row.amount.startsWith("-")]);
+  }
+  for (const entry of ledger) {
+    const ref = key(entry);
+    if (!ref) continue;
+    if (!references.has(ref)) references.set(ref,[]);
+    references.get(ref).push(entry);
+  }
+  const held = new Set();
+  for (const row of bank) {
+    if (result.results.get(row.line) !== "No Firefly match found") continue;
+    const candidates = references.get(key(row))?.filter(e=>e.currency !== row.currency);
+    if (!candidates?.length) continue;
+    result.possibleLines.add(row.line);
+    candidates.forEach(e=>held.add(e.journal));
+    const examples = candidates.slice(0,5).map(e=>"Firefly #" + e.journal + " (" + e.currency + " " + e.amount + ")");
+    result.results.set(row.line,"Possible match · Same transaction ID, different currency · " + examples.join(", ") +
+      ". Check the posted amount before importing again.");
+  }
+  result.unmatched = result.unmatched.filter(e=>!held.has(e.journal));
+  return result;
+}
+function matchCurrencies(bank, ledger, start, end, tolerance) {
   // A Firefly journal can describe both sides of one currency exchange.
   const codes = new Set(bank.map(row => row.currency));
   const alternates = ledger.filter(e => e.alternateAmount && codes.has(e.alternateCurrency))
