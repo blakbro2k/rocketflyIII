@@ -98,6 +98,44 @@ export function mappingProblems(rows, index) {
   return issues;
 }
 
+export function groupedReview(root, rows, {accounts,suggestions}, changed, money) {
+  const index = directory(accounts), choices = new Map();
+  for (const s of suggestions) {
+    const candidates = s.ids.map(id=>index.ids.get(id)).filter(Boolean);
+    choices.set(s.line,{...s,candidates,label:s.automatic ? "Matched existing account" :
+      candidates.length ? "Review possible accounts" : "Confirm new account"});
+  }
+  for (const row of rows) {
+    const s = choices.get(row.line);
+    if (!s) throw Error("Incomplete account suggestions.");
+    if (validMapping(row,index)) continue;
+    row.opposing = s.automatic && s.candidates.length === 1 && compatible(row,s.candidates[0])
+      ? s.candidates[0] : !s.ids.length ? {name:s.name} : null;
+  }
+  let groups = [];
+  const refresh = keep => {
+    for (const group of groups) for (const row of group) row.opposing = group[0].opposing;
+    changed(keep);
+  };
+  const render = mappingReview(root,accounts,index,choices,refresh,money);
+  return (selected,keep,custom) => {
+    if (!keep) {
+      const byName = new Map();
+      for (const row of selected) {
+        const s = choices.get(row.line);
+        if (!custom && s.automatic && row.opposing?.id === s.candidates[0]?.id) continue;
+        const key = custom ? row.line : JSON.stringify([row.amount < 0n, merchantKey(s.name),row.opposing?.id,row.opposing?.name,s.ids]);
+        if (!byName.has(key)) byName.set(key,[]);
+        byName.get(key).push(row);
+      }
+      groups = [...byName.values()];
+      for (const group of groups) choices.get(group[0].line).count = group.length;
+    }
+    render(groups.map(g=>g[0]),keep);
+    return mappingProblems(selected,index).size;
+  };
+}
+
 export function mappingReview(root, accounts, index, suggestions, changed, money) {
   const el = tag => document.createElement(tag);
   const status = el("p"), controls = el("div"), cards = el("div");
@@ -127,7 +165,7 @@ export function mappingReview(root, accounts, index, suggestions, changed, money
     changed();
   });
   controls.className = "pager";
-  controls.append(pending,useNames,previous,pageLabel,next);
+  controls.append(pending,previous,pageLabel,next);
   root.replaceChildren(status,controls,cards);
 
   function render() {
@@ -144,6 +182,9 @@ export function mappingReview(root, accounts, index, suggestions, changed, money
       const search = el("input"), name = el("input"), error = el("small");
       const line = "Line " + row.line;
       title.textContent = line + " · " + row.date + " · " + money(row.amount, row.foreignCurrency) + " · " + row.description;
+      if (suggestion.count) title.textContent = suggestion.name + " · " +
+        (row.amount < 0n ? "Expense" : "Revenue") + " · " + suggestion.count +
+        (suggestion.count === 1 ? " transaction" : " transactions") + " · " + line;
       hint.textContent = suggestion.label;
       const candidates = suggestion.candidates;
       if (candidates.some(a=>!compatible(row,a)))
@@ -186,7 +227,7 @@ export function mappingReview(root, accounts, index, suggestions, changed, money
       search.oninput = options;
       select.onchange = () => {
         name.hidden = select.value !== "new";
-        if (!name.hidden) name.value = row.description.trim();
+        if (!name.hidden) name.value = suggestion.name || row.description.trim();
         row.opposing = name.hidden ? index.ids.get(select.value) || null : {name:name.value};
         changed(true);
         if (!name.hidden) { name.focus(); name.select(); }
@@ -208,7 +249,7 @@ export function mappingReview(root, accounts, index, suggestions, changed, money
   return (rows, keepFocus=false) => {
     selected = rows;
     issues = mappingProblems(rows,index);
-    status.textContent = rows.length + " selected · " + issues.size + " unresolved opposing accounts";
+    status.textContent = rows.length + " assignments · " + issues.size + " unresolved";
     pending.hidden = !issues.size;
     useNames.hidden = !rows.some(row=>!row.opposing && !suggestions.get(row.line).candidates.length);
     if (keepFocus) mark(); else render();

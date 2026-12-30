@@ -88,7 +88,7 @@ test('#114 browser files survive partial imports, repeats and stale verification
     const entries = (await firefly(`accounts/${asset}/transactions?start=2025-01-01&end=2025-01-31`))
       .data.flatMap(x=>x.attributes.transactions);
     const tagged = entries.filter(x=>x.tags.includes([...tags][0]));
-    if (expectedBalance === 85) expect(tagged[0].destination_name).toBe('Browser Checking Expenses (#'+asset+')');
+    if (expectedBalance === 85) expect(tagged[0].destination_name).toBe('Shop');
     expect(tagged.map(x=>x.description).sort()).toEqual(
       expectedBalance === 85 ? ['Shop'] : expectedBalance === 80 ? ['Bakery','Shop'] : ['Bakery','Cafe','Shop']);
     expect(new Set(entries.map(x=>x.transaction_journal_id)).size).toBe(entries.length);

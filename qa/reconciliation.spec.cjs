@@ -51,7 +51,7 @@ for (const width of [1280, 390]) {
     await page.getByRole("button", {name:"Compare with Firefly"}).click();
     await page.check('#map-accounts');
     await expect(page.locator('#mapping-review [data-line="2"] select')).toHaveValue("202");
-    await expect(page.locator("#guide-continue")).toBeDisabled();
+    await expect(page.locator("#guide-continue")).toHaveText("Confirm new accounts and continue");
     await page.selectOption('#mapping-review [data-line="3"] select', "new");
     await page.click("#guide-continue");
     await expect(page.locator("#audit-tag-status")).toContainText("Audit-");
@@ -409,13 +409,13 @@ test('partial statement keeps the first-day seed and projects selected imports o
   const {body} = await compare(page);
   expect(body.outcome).toBe('Unreconciled');
   expect(body.initialIncluded).toBe(true);
-  expect(lookups).toHaveLength(0);
+  expect(lookups).toHaveLength(1);
   expect(Number(body.ledgerOpen)).toBe(100);
   expect(Number(body.bankOpen)).toBe(107);
   expect(body.additional).toBe(0);
   expect(body.running.map(Number)).toEqual([90,85]);
   await expect(page.locator('#rows')).toContainText('Calculated balance');
-  await expect(page.locator('#account-options')).toBeHidden();
+  await expect(page.locator('#account-options')).toBeVisible();
   expect(body.guidance.actions.join(' ')).toContain('omitted transactions');
   const cells = page.locator('#verification .balance-grid span');
   await expect(cells.nth(7)).toContainText('100.00');
@@ -454,4 +454,21 @@ test('mixed currencies preserve each amount in comparison and export without ver
   await page.click('#export-csv');
   const csv = await fs.readFile(await (await pending).path(),'utf8');
   expect(csv).toContain('"-4.99","GBP"');
+});
+
+test('review one new merchant for two different charges and keep the original text', async ({page}) => {
+  await login(page,credentials.username);
+  await previewStatement(page,101,'Date,Description,Amount\n2025-01-04,PreApproved Payment Bill User Payment:SampleCoPayPal Balance -3 USD,-3\n2025-01-05,PreApproved Payment Bill User Payment:SampleCoPayPal Balance -4 USD,-4');
+  await page.fill('#closing','93');
+  await compare(page);
+  await expect(page.locator('#mapping-review [data-line]')).toHaveCount(1);
+  await expect(page.locator('#mapping-review')).toContainText('SampleCo · Expense · 2 transactions');
+  await page.locator('#mapping-review input[maxlength]').fill('Sample Merchant');
+  await page.getByRole('button',{name:'Confirm new accounts and continue'}).click();
+  await expect(page.locator('#audit-tag-status')).toContainText('Audit-');
+  const pending = page.waitForEvent('download');
+  await page.click('#export-csv');
+  const csv = await fs.readFile(await (await pending).path(),'utf8');
+  expect(csv.match(/"Sample Merchant"/g)).toHaveLength(2);
+  expect(csv).toContain('SampleCoPayPal Balance -3 USD');
 });

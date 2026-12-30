@@ -66,7 +66,7 @@ export function setupGuide({standard,held,completed,selection,downloaded=[]}) {
     el("guide-continue").hidden = current !== 0;
     el("mapping-section").hidden = current !== 0 || !selection.count;
     el("guide-continue").disabled = !selection.count || !!selection.unresolved;
-    el("guide-continue").textContent = "Continue with " + selection.count + (selection.count === 1 ? " transaction" : " transactions");
+    el("guide-continue").textContent = selection.newAccounts ? "Confirm new accounts and continue" : "Continue with " + selection.count + (selection.count === 1 ? " transaction" : " transactions");
     el("guide-back").hidden = current === 0;
     el("guide-back").textContent = current === 2 ? "Back to downloads" : "Change selection";
     el("guide-files").hidden = current !== 1;

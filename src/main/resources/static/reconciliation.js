@@ -1,10 +1,10 @@
 import { formatAmount, currencyLabel, refreshCurrencies } from "./currency.js";
 import {initReview} from "./transaction-review.js";
-import {mappingSuggestions, permittedAccounts, directory, prepareMappings, mappingReview, mappingProblems} from "./opposing-accounts.js";
+import {permittedAccounts, directory, groupedReview, mappingProblems} from "./opposing-accounts.js";
 import {setupGuide,targetBalance,validCutoff,openingRange} from "./reconciliation-guide.js";
 import { bindHelp, checkAccount, loadHistory, invalidateHistory, verify } from "./reconciliation-history.js";
 import { recommendDate, closingCandidate, parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
-import { defaultOpposing, importStage, importFiles, batchScope, resumeBatch, recordDownload } from "./reconciliation-export.js";
+import { importStage, importFiles, batchScope, resumeBatch, recordDownload } from "./reconciliation-export.js";
 import { reconcile } from "./reconcile-ledger.js";
 import { api } from "./access-ui.js";
 import { monthPicker } from "./settings.js";
@@ -740,17 +740,20 @@ byId("compare").addEventListener("submit", async event => {
       const last = before.toISOString().slice(0,10);
       before.setUTCDate(before.getUTCDate() - 89);
       const prior = new URLSearchParams({start:before.toISOString().slice(0,10),end:last,tolerance:0});
-      const [permitted, earlier] = await Promise.all([
-        api(root + "counterparties"), api(root + "ledger?" + prior).catch(() => null)
-      ]);
+      const earlier = await api(root + "ledger?" + prior).catch(() => null);
       if (version !== comparisonVersion) return;
-      byId("mapping-history").textContent = earlier ? "" :
-        "Earlier history unavailable. Suggestions use account names and the current comparison only.";
-      return {accounts:permittedAccounts(permitted,account.value),history:earlier ? entries.concat(earlier) : entries};
+      const rows = bank.filter(r=>comparison.results.get(r.line)==="No Firefly match found")
+        .map(r=>({line:r.line,description:r.description,outgoing:r.amount.startsWith("-")}));
+      const history = entries.concat(earlier || []).filter(e=>e.counterpartyId).slice(0,20000)
+        .map(e=>({description:e.description,id:e.counterpartyId}));
+      const result = await api(root + "counterparties","POST",{rows,history});
+      if (version !== comparisonVersion) return;
+      byId("mapping-history").textContent = earlier ? "" : "Earlier history unavailable. Check the suggested names.";
+      return {accounts:permittedAccounts(result.accounts,account.value),suggestions:result.suggestions};
     }
-    const existing = missing && report.mapped ? await loadAccounts() : null;
+    const existing = missing ? await loadAccounts().catch(()=>null) : null;
     if (version !== comparisonVersion) return;
-    const selection = prepareExport(bank, params, tolerance, existing, loadAccounts);
+    const selection = prepareExport(bank, params, tolerance, existing);
     // Only the period backed by a posted balance may enter history and account badges.
     void verify(bank, comparison, {start:start.value, end:effectiveEnd, tolerance, currency,
       ...checkpoint, requestedEnd:end.value}, () => version === comparisonVersion, selection, review);
@@ -760,7 +763,7 @@ byId("compare").addEventListener("submit", async event => {
   }
 });
 
-function prepareExport(bank, params, tolerance, existing, loadAccounts) {
+function prepareExport(bank, params, tolerance, existing) {
 
   const stage = importStage(report.rows, comparison.results);
   const {eligible,held,groups} = stage;
@@ -772,38 +775,17 @@ function prepareExport(bank, params, tolerance, existing, loadAccounts) {
   if (standard) report.standardLines = [...new Set([...(report.standardLines || []), ...eligible.map(row => row.line)])];
   const completed = !standard && !!report.standardLines?.every(line => comparison.journals.has(line));
   const candidates = standard ? eligible : groups.flatMap(group => group.missing);
-  function buildReview({accounts,history}) {
-    const index = directory(accounts);
-    const missingLines = new Set(candidates.map(row=>row.line));
-    const suggestions = mappingSuggestions(bank.filter(row=>missingLines.has(row.line)),history,accounts);
-    prepareMappings(candidates,suggestions,index);
-    return mappingReview(byId("mapping-review"),accounts,index,suggestions,update,shown);
-  }
-  let review = existing ? buildReview(existing) : null;
   const mappingToggle = byId("map-accounts");
-  byId("default-opposing").textContent = "By default, payments use “" + defaultOpposing(owner,true) +
-    "” and deposits use “" + defaultOpposing(owner,false) + "”. Customize transfers and refunds before importing.";
-  mappingToggle.checked = !!report.mapped;
-  let mappingRequest = 0;
-  mappingToggle.onchange = async () => {
-    const version = comparisonVersion, request = ++mappingRequest;
-    report.mapped = mappingToggle.checked;
-    update();
-    if (!report.mapped || review) return;
-    byId("mapping-history").textContent = "Loading accessible accounts…";
-    try {
-      const data = await loadAccounts();
-      if (version !== comparisonVersion || request !== mappingRequest) return;
-      review = buildReview(data);
-      update();
-    } catch {
-      if (version === comparisonVersion && request === mappingRequest)
-        byId("mapping-history").textContent = "Accounts unavailable. Uncheck assignment to continue without mapping.";
-    }
-  };
+  mappingToggle.checked = !!report.custom;
+  mappingToggle.onchange = () => { report.custom = mappingToggle.checked; update(); };
+  const review = existing && groupedReview(byId("mapping-review"), candidates, existing, update, shown);
+  if (!review) {
+    byId("mapping-review").replaceChildren();
+    byId("mapping-history").textContent = "Account lookup unavailable. Compare again before exporting.";
+  }
   const previous = report.receipt;
   const restored = resumeBatch(previous, scope(comparison.results),
-    report.rows, owner, !standard, auditTag, !!report.mapped);
+    report.rows, owner, !standard, auditTag, true);
   report.receipt = restored;
   let guide;
   byId("export-again").onclick = () => {
@@ -861,8 +843,12 @@ function prepareExport(bank, params, tolerance, existing, loadAccounts) {
     byId("verified-count").textContent = approved.size + " of " + held + " missing repeats selected";
     const chosen = [...selected,...approved];
     selection.count = chosen.length;
-    byId("account-options").hidden = !report.mapped;
-    selection.unresolved = report.mapped ? (review?.(chosen,keepFocus) ?? 1) : 0;
+    selection.unresolved = review?.(chosen, keepFocus, mappingToggle.checked) ?? 1;
+    selection.newAccounts = new Set(chosen.filter(r=>r.opposing && !r.opposing.id).map(r=>r.opposing.name)).size;
+    byId("account-options").hidden = !mappingToggle.checked && !selection.unresolved && !selection.newAccounts;
+    byId("default-opposing").textContent = selection.unresolved ? "Choose an account for each unresolved merchant." :
+      selection.newAccounts ? "Confirm new accounts. Firefly will create them when you import." :
+      "All selected transactions have existing accounts.";
     if (!keepFocus) selection.movements = chosen.map(row=>({date:row.date,amount:displayMoney(row.amount)}));
     selection.approved = approved.size;
     if (!keepFocus) selection.notify?.();
@@ -926,10 +912,10 @@ function prepareExport(bank, params, tolerance, existing, loadAccounts) {
       const endpoint = "/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/ledger?";
       const [ledger, permitted] = await Promise.all([
         api(endpoint + params),
-        report.mapped ? api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/counterparties") : []
+        api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/counterparties")
       ]);
       if (version !== comparisonVersion || revision !== selectionVersion) return;
-      if (report.mapped && mappingProblems(rows,directory(permittedAccounts(permitted,owner.id))).size) {
+      if (mappingProblems(rows,directory(permittedAccounts(permitted,owner.id))).size) {
         report.receipt = null;
         clearComparison();
         renderPage();
@@ -951,7 +937,7 @@ function prepareExport(bank, params, tolerance, existing, loadAccounts) {
       if (!auditTag) { await resolveTag(); byId("export-status").textContent = "Review the audit tag, then download again."; return; }
       if (await resolveTag()) { byId("export-status").textContent = "Audit tag changed. Review it and download again."; return; }
       if (version !== comparisonVersion || revision !== selectionVersion) return;
-      const files = importFiles(rows, owner, verified, auditTag, !!report.mapped);
+      const files = importFiles(rows, owner, verified, auditTag, true);
       tagLocked = true; byId("audit-name").disabled = true;
       const url = URL.createObjectURL(new Blob([files[ext]], {
         type:ext === "csv" ? "text/csv;charset=utf-8" : "application/json"
