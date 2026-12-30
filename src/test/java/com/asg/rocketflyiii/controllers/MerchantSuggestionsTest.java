@@ -25,4 +25,23 @@ class MerchantSuggestionsTest {
         assertEquals("New Merchant",result.get(4).name());
         assertTrue(result.get(4).ids().isEmpty());
     }
+
+    @Test
+    void chooseByDirectionButKeepTransfersAndCompetingRevenueForReview() {
+        var expense = new MappingAccount("10","Market","expense");
+        var revenue = new MappingAccount("11","Market, Inc","revenue");
+        var request = new MerchantSuggestions.Request(List.of(
+                new MerchantSuggestions.Item(1,"Mass Pay Payment: Market, Inc",false),
+                new MerchantSuggestions.Item(2,"Market",true)), List.of());
+        var paired = MerchantSuggestions.resolve(List.of(expense,revenue),request).suggestions();
+        assertTrue(paired.get(0).automatic());
+        assertEquals(List.of("11"),paired.get(0).ids());
+        assertTrue(paired.get(1).automatic());
+        assertEquals(List.of("10"),paired.get(1).ids());
+        for (String type : List.of("asset","revenue")) {
+            var other = new MappingAccount("12","Market LLC",type);
+            assertFalse(MerchantSuggestions.resolve(List.of(expense,revenue,other),request)
+                    .suggestions().get(0).automatic());
+        }
+    }
 }

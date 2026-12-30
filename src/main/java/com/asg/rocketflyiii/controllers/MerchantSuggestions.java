@@ -58,8 +58,15 @@ final class MerchantSuggestions {
             String name = merchant(row.description());
             String k = key(name);
             var ids = k.isEmpty() ? Set.<String>of() : exact.getOrDefault(k, Set.of());
-            boolean auto = ids.size() == 1 && allowed.get(ids.iterator().next()).type()
-                    .equalsIgnoreCase(row.outgoing() ? "expense" : "revenue");
+            // Opposite-direction accounts cannot receive this assignment. Keep
+            // transfers as competing candidates and never auto-select a prefix.
+            String expected = row.outgoing() ? "expense" : "revenue";
+            var compatible = ids.stream().filter(id -> {
+                String type = allowed.get(id).type();
+                return type.equalsIgnoreCase(expected) || type.equalsIgnoreCase("asset");
+            }).limit(61).toList();
+            boolean auto = compatible.size() == 1 && allowed.get(compatible.get(0)).type().equalsIgnoreCase(expected);
+            if (!compatible.isEmpty()) ids = new LinkedHashSet<>(compatible);
             if (ids.isEmpty()) ids = prefixes.getOrDefault(k, Set.of());
             results.add(new Suggestion(row.line(), name, ids.stream().limit(60).toList(), auto));
         }
