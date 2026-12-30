@@ -58,3 +58,15 @@ test("a shared reference across currencies warrants review, never an automatic m
   assert.match(check.results.get(2),/Possible match.*USD/);
   assert.equal(reconcile([source],[entry("43")],day,day,0).possibleLines.size,0);
 });
+
+test("imported multiline descriptions match once per ID without ignoring ordinary spaces", () => {
+  const bank = [2,6].map(line=>({...row(line),description:"Payment:\r\nShop Name\nID: ABC12345"+line}));
+  const ledger = bank.map(r=>({...entry(String(r.line)),description:r.description.replace(/[\r\n]/g,"")}));
+  const result = reconcile(bank,ledger.reverse(),day,day,2);
+  assert.equal(result.journals.get(2),"2");
+  assert.equal(result.journals.get(6),"6");
+  assert.equal(result.possibleLines.size,0);
+  assert.match(bank[0].description,/\r\n/);
+  ledger[0].description = ledger[0].description.replace("Shop Name","ShopName");
+  assert.equal(reconcile(bank,ledger,day,day,2).journals.size,1);
+});

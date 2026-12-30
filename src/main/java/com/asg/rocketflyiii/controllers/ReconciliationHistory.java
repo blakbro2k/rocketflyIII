@@ -163,6 +163,13 @@ public class ReconciliationHistory {
         return value.isBlank() ? null : money(value);
     }
 
+    private static boolean descriptionMatches(Row row, String description, String date) {
+        String stored = normalize(description);
+        return stored.equals(normalize(row.description()))
+                || (row.date().toString().equals(date)
+                        && stored.equals(normalize(row.description().replace("\r", "").replace("\n", ""))));
+    }
+
     private static String normalize(String text) {
         return text.strip().replaceAll("(?U)\\s+", " ").toLowerCase(Locale.ROOT);
     }
@@ -226,7 +233,7 @@ public class ReconciliationHistory {
             if (!(entry != null && !row.possible() && (foreign
                     ? currency.equals(entry.alternateCurrency()) && entry.alternateAmount() != null && amount.compareTo(money(entry.alternateAmount())) == 0
                     : amount.compareTo(money(entry.amount())) == 0)
-                    && normalize(row.description()).equals(normalize(entry.description()))))
+                    && descriptionMatches(row, entry.description(), entry.date())))
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Ledger match changed");
             var date = LocalDate.parse(entry.date());
             require(Math.abs(ChronoUnit.DAYS.between(row.date(), date)) <= audit.tolerance());

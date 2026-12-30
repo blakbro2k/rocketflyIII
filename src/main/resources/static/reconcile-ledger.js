@@ -75,7 +75,14 @@ function matchCurrencies(bank, ledger, start, end, tolerance) {
   return matchRows(bank,ledger,start,end,tolerance);
 }
 function matchRows(bank,ledger,start,end,tolerance) {
-  const bankGroups = groups(bank), ledgerGroups = groups(ledger);
+  const ledgerGroups = groups(ledger);
+  // Some importers remove line breaks inside quoted CSV descriptions.
+  // Prefer the ordinary match and keep the original row for export and verification.
+  const bankGroups = groups(bank.map(row => {
+    if (!/[\r\n]/.test(row.description) || ledgerGroups.has(identity(row))) return row;
+    const joined = {...row, description:row.description.replace(/[\r\n]/g, "")};
+    return ledgerGroups.has(identity(joined)) ? joined : row;
+  }));
   const journals = new Map(), possibleLines = new Set();
   const results = new Map(), used = new Set(), pending = new Set();
   function pair(bankRows, entries) {
