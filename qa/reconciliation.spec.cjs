@@ -415,7 +415,8 @@ test('partial statement keeps the first-day seed and projects selected imports o
   expect(body.additional).toBe(0);
   expect(body.running.map(Number)).toEqual([90,85]);
   await expect(page.locator('#rows')).toContainText('Calculated balance');
-  await expect(page.locator('#account-options')).toBeVisible();
+  await expect(page.locator('#account-options')).toBeHidden();
+  await expect(page.locator('#default-opposing')).toContainText('existing accounts');
   expect(body.guidance.actions.join(' ')).toContain('omitted transactions');
   const cells = page.locator('#verification .balance-grid span');
   await expect(cells.nth(7)).toContainText('100.00');
