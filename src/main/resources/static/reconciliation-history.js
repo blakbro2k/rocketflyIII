@@ -151,6 +151,7 @@ export async function verify(bank, comparison, options, current, selection, revi
     date.textContent = check.initialIncluded
       ? "Opening includes the initial balance recorded on " + options.start + ". Closing balance as of " + options.balanceDate + "."
       : balanceDates(options.start, options.balanceDate, check.openingDate);
+    const later = comparison.unmatched.some(entry => entry.date > options.balanceDate);
     if (check.outcome === "Mixed currencies") {
       selection.showGuide?.();
       line(byId("comparison-status").textContent);
@@ -180,7 +181,6 @@ export async function verify(bank, comparison, options, current, selection, revi
     bindHelp(help, explanation);
     discrepancy.row.firstChild.append(help);
     const units = value => amount(String(value).replace(/(\.\d{8})0+$/, "$1"));
-    const later = comparison.unmatched.some(entry => entry.date > options.balanceDate);
     const shown = n => formatAmount(displayMoney(n), options.currency);
     let requestId = 0;
     async function updateProjection() {

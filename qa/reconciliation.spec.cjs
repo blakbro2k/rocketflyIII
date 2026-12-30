@@ -446,6 +446,9 @@ test('mixed currencies preserve each amount in comparison and export without ver
   expect(payload.rows[1]).toMatchObject({currency:"GBP",amount:"-4.99"});
   expect(Number(payload.rows[0].amount)).toBe(-8);
   expect(body.outcome).toBe('Mixed currencies');
+  await expect(page.locator('#verification')).toContainText('Mixed currencies · USD');
+  await expect(page.locator('#review-evidence')).toHaveText('Mixed currencies detected.');
+  await expect(page.locator('#review-resolution')).toContainText('closing balance remains unverified');
   expect(body.bankOpen).toBeNull();
   expect(body.running).toEqual([]);
   await expect(page.locator('#verification')).not.toHaveClass('verified');
