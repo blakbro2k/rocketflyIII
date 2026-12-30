@@ -1,6 +1,8 @@
+import { formatAmount, currencyLabel, refreshCurrencies } from "./currency.js";
+import {initReview} from "./transaction-review.js";
 import {mappingSuggestions, permittedAccounts, directory, prepareMappings, mappingReview, mappingProblems} from "./opposing-accounts.js";
 import {setupGuide,targetBalance,validCutoff,openingRange} from "./reconciliation-guide.js";
-import { checkAccount, loadHistory, verify } from "./reconciliation-history.js";
+import { bindHelp, checkAccount, loadHistory, invalidateHistory, verify } from "./reconciliation-history.js";
 import { recommendDate, closingCandidate, parseCsv, preview, displayMoney, errorExplanations } from "./bank-csv.js";
 import { importStage, importFiles, batchScope, resumeBatch, recordDownload } from "./reconciliation-export.js";
 import { reconcile } from "./reconcile-ledger.js";
@@ -9,6 +11,7 @@ import { monthPicker } from "./settings.js";
 
 const form = document.querySelector("#audit");
 const account = document.querySelector("#account");
+const shown = units => formatAmount(displayMoney(units), account.selectedOptions[0].dataset.currency);
 const start = document.querySelector("#start");
 const end = document.querySelector("#end");
 const next = document.querySelector("#continue");
@@ -76,7 +79,7 @@ form.addEventListener("submit", async event => {
     if (range) {
       const apply = byId("use-next-day");
       byId("range-note").textContent = "Firefly recorded the opening balance on " + range.opening +
-        ". Starting on or before that date can show a zero opening balance and flag the initial balance as an unmatched transaction. " +
+        ". Your opening snapshot precedes that entry. " +
         (range.suggested ? "If that balance represents the end of the day, start the following day." :
           "Your period ends on or before that date. Edit both dates to audit later activity.");
       apply.hidden = !range.suggested;
@@ -147,6 +150,7 @@ async function resolveTag() {
   return changed;
 }
 byId("audit-name").oninput = () => { if (!tagLocked) { auditTag = ""; queueTagPreview(); } };
+const review = initReview();
 function clearComparison() {
   comparisonVersion++;
   tagRequest++; clearTimeout(tagTimer);
@@ -164,8 +168,9 @@ function clearComparison() {
   byId("comparison-status").textContent = "";
   byId("possible-matches").hidden = true;
   byId("possible-matches").querySelector("ul").replaceChildren();
-  byId("ledger-only").hidden = true;
-  byId("ledger-only").querySelector("ul").replaceChildren();
+  review.clear();
+  byId("review-steps").hidden = true;
+  for (const id of ["review-evidence","review-actions","review-resolution"]) byId(id).replaceChildren();
 }
 const labels = {
   date:"Reconciliation date", posted:"Posting date (overrides reconciliation date when present)", description:"Description",
@@ -200,6 +205,23 @@ function resetCsv() {
   mapping.reset();
   syncDateFormat();
 }
+// A denied recheck invalidates the active preview and every download receipt.
+// Restored grants require a reload and a new comparison.
+document.addEventListener("rocketfly:access-denied", () => {
+  revision++;
+  invalidateHistory();
+  resetCsv();
+  account.replaceChildren();
+  next.disabled = true;
+  upload.hidden = true;
+  openingCheck.hidden = openingWarning.hidden = true;
+  for (const id of ["rows", "history-list", "last-check", "audit-context", "totals", "target-summary", "balance-reason", "effective-audit-scope"])
+    byId(id).replaceChildren();
+  byId("history").hidden = true;
+  byId("closing").value = "";
+  status.textContent = "Access changed. Reload the page to check your permissions and start a fresh comparison.";
+});
+
 function syncDateFormat() {
   const custom = byId("format").value === "custom";
   byId("custom-format-row").hidden = !custom;
@@ -391,7 +413,7 @@ function renderPage() {
     const tr = body.insertRow(), notes = reviewLabels(row);
     tr.id = "source-" + row.line;
     tr.tabIndex = -1;
-    for (const value of [row.line,row.date,row.transactionDate,row.description,row.amount == null ? "" : displayMoney(row.amount)])
+    for (const value of [row.line,row.date,row.transactionDate,row.description,row.amount == null ? "" : shown(row.amount)])
       tr.insertCell().textContent = value ?? "";
     const cell = tr.insertCell();
     if (notes.length) {
@@ -467,11 +489,14 @@ function updatePreview() {
     report.candidate = candidate;
     const missing = map.balance == null || report.rows.some((row,i) =>
       !row.outside && !records[i+1].fields[map.balance]?.trim());
-    byId("balance-reason").textContent = candidate ? "" :
-      (missing ? "The CSV is missing running balances." :
-        report.eligible < 2 ? "A single row cannot verify a running balance." :
+    const reason = byId("balance-reason");
+    reason.hidden = !!candidate;
+    reason.textContent = candidate ? "" :
+      (!report.inRange ? "There are no bank transactions in this period. Check your CSV and dates." :
+        missing ? "Your CSV is missing running balances." :
+        report.eligible < 2 ? "One transaction isn’t enough to verify a running balance." :
         "The running balances are inconsistent with the amounts or date order.") +
-      " Enter the posted bank balance and date to compare.";
+      " Enter the closing balance from your bank.";
     const hint = byId("date-advice");
     if (!candidate && map.balance != null && !hint.hidden && !byId("apply-date").hidden) {
       byId("preview-heading").after(hint);
@@ -479,18 +504,16 @@ function updatePreview() {
       byId("columns").before(hint);
     }
     const dates = report.rows.filter(row => !row.outside && !row.problems.length).map(row => row.date).sort();
-    const latest = dates.at(-1) || start.value;
-    report.evidenceStart = dates[0];
     report.evidenceEnd = dates.at(-1);
     const targetDate = byId("balance-date");
-    targetDate.min = latest;
+    targetDate.min = report.evidenceEnd || start.value;
     targetDate.max = end.value;
-    byId("closing-label").textContent = "Posted bank balance (" + currency + ")";
+    byId("closing-label").textContent = "Closing bank balance (" + currencyLabel(currency) + ")";
     byId("reset-target").hidden = !candidate;
-    byId("target-edit").querySelector("summary").textContent = candidate ? "Change target balance" : "Enter a posted balance";
+    byId("target-edit").querySelector("summary").textContent = candidate ? "Change closing balance" : "Balance details";
     byId("target-edit").open = !candidate;
     byId("closing").value = "";
-    targetDate.value = candidate?.date || latest;
+    targetDate.value = candidate?.date || end.value;
     describeTarget();
     const errors = report.rows.filter(r => r.problems.length).length;
     const outside = report.rows.filter(r => r.outside).length;
@@ -508,7 +531,7 @@ function updatePreview() {
       repeats++;
       if (!groups.has(row.repeatGroup)) {
         const item = document.createElement("li");
-        item.textContent = [row.date, currency + " " + displayMoney(row.amount), row.description].join(" · ");
+        item.textContent = [row.date, shown(row.amount), row.description].join(" · ");
         const links = document.createElement("div");
         item.append(links);
         list.append(item);
@@ -534,8 +557,8 @@ function updatePreview() {
     byId("totals").hidden = report.rows.length > 0 && report.rows.every(row => !row.date);
     byId("audit-context").textContent = choice.text + " · " + start.value + " through " + end.value + " · " + csv.files[0].name;
     byId("totals").textContent = [report.inRange + " rows in range",
-      report.eligible + " rows included in totals","Money in " + currency + " " + displayMoney(report.incoming),
-      "Money out " + currency + " " + displayMoney(report.outgoing)].join(" · ");
+      report.eligible + " rows included in totals","Money in " + shown(report.incoming),
+      "Money out " + shown(report.outgoing)].join(" · ");
     renderPage(); result.hidden = false;
   } catch (error) { report = null; result.hidden = true; feedback.textContent = ""; mappingError.textContent = error.message; }
 }
@@ -543,32 +566,30 @@ function updatePreview() {
 function target() {
   return targetBalance(report.candidate,byId("closing").value,byId("balance-date").value);
 }
-const balanceInfo = byId("balance-info");
-byId("balance-help").onclick = () => balanceInfo.showModal();
-byId("close-balance-info").onclick = () => balanceInfo.close();
+bindHelp(byId("balance-help"), byId("balance-info"));
+const displayDate = new Intl.DateTimeFormat("en-US", {dateStyle:"long", timeZone:"UTC"});
+function formatDate(value) {
+  return displayDate.format(new Date(value + "T00:00:00Z"));
+}
 function describeTarget() {
   const {closing,balanceDate} = target();
   const manual = !!byId("closing").value.trim();
   const input = byId("closing");
   input.required = !report.candidate || balanceDate !== report.candidate.date;
   input.setCustomValidity(closing != null ? "" : manual
-    ? "Use 2066.25, -2066.25 or 0.00. Group thousands as 2,066.25. Use up to 34 whole digits and 8 decimal places."
-    : "Enter the bank’s posted balance for this date, including zero if applicable.");
-  let scope = byId("effective-audit-scope");
-  if (!scope) {
-    scope = document.createElement("p");
-    scope.id = "effective-audit-scope";
-    byId("target-summary").after(scope);
-  }
-  scope.textContent = report.evidenceStart ? "Requested: " + start.value + " through " + end.value +
-    " · Effective audit: " + report.evidenceStart + " through " + (balanceDate || "date required") +
-    " (start inferred from first CSV transaction, using mapped posting dates when available). Dates outside this scope remain unverified. Confirm the CSV contains all activity within this interval." : "No valid CSV transactions in the requested period.";
-  byId("target-summary").textContent = closing == null
-    ? manual ? "Check the balance format below." : "A posted balance is required for this date."
-    : account.selectedOptions[0].dataset.currency + " " + closing + " on " + balanceDate +
+    ? "Check the amount. Select the question mark for examples."
+    : "Enter your closing bank balance, including zero if applicable.");
+  byId("effective-audit-scope").textContent =
+    "Transaction period: " + formatDate(start.value) + " – " + formatDate(end.value) +
+    (report.rows.some(row => row.problems.length) ? ". Correct CSV errors before comparing." : "");
+  const summary = byId("target-summary");
+  summary.textContent = closing == null
+    ? manual ? "Check the amount. Select the question mark for examples." : ""
+    : !balanceDate ? "Choose a balance date."
+    : formatAmount(closing, account.selectedOptions[0].dataset.currency) + " on " + formatDate(balanceDate) +
       (manual ? " · Entered manually." : " · From your bank CSV.") +
-      " Rocketfly III will check Firefly against this balance." +
-      (balanceDate < end.value ? " Later dates will remain unverified." : "");
+      (balanceDate < end.value ? " Later transactions are reviewed but balances after this date remain unverified." : "");
+  summary.hidden = !summary.textContent;
 }
 byId("reset-target").onclick = () => {
   byId("closing").value = "";
@@ -596,21 +617,23 @@ byId("compare").addEventListener("submit", async event => {
   }
   const tolerance = Number(byId("tolerance").value);
   const checkpoint = target();
-  const effectiveStart = report.evidenceStart;
   const effectiveEnd = checkpoint.balanceDate;
-  if (checkpoint.closing == null || !validCutoff(effectiveEnd, report.evidenceEnd, end.value)) {
-    message.textContent = "Provide valid CSV activity and a closing date on or after the last included transaction, within the requested period.";
+  if (checkpoint.closing == null || !validCutoff(effectiveEnd, report.evidenceEnd, end.value, start.value)) {
+    message.textContent = "Enter a closing bank balance within the selected period, dated on or after any included transactions.";
     return;
   }
-  const params = new URLSearchParams({start:effectiveStart, end:effectiveEnd, tolerance});
+  // Review the full statement period, even when the last posted balance is earlier.
+  const params = new URLSearchParams({start:start.value, end:end.value, tolerance});
   message.textContent = "Reading Firefly account history…";
   try {
+    await refreshCurrencies();
+    if (version !== comparisonVersion) return;
     const entries = await api("/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/ledger?" + params);
     if (version !== comparisonVersion) return;
     const bank = report.rows.filter(row => !row.outside).map(row => ({
-      line:row.line, date:row.date, description:row.description, amount:displayMoney(row.amount), currency
+      line:row.line, date:row.date, description:row.description, amount:displayMoney(row.amount), currency, repeat:!!row.repeat
     }));
-    comparison = reconcile(bank,entries,effectiveStart,effectiveEnd,tolerance);
+    comparison = reconcile(bank,entries,start.value,end.value,tolerance);
     const outcomes = [...comparison.results.values()];
     const matched = outcomes.filter(text=>text.startsWith("Matched")).length;
     const missing = outcomes.filter(text=>text.startsWith("No Firefly match")).length;
@@ -624,15 +647,6 @@ byId("compare").addEventListener("submit", async event => {
         " rows matched " + account.selectedOptions[0].text + ". Confirm that " + csv.files[0].name +
         " belongs to this account. Check the date range and amount signs before exporting.";
     }
-    const details = byId("ledger-only"), list = details.querySelector("ul");
-    for (const entry of comparison.unmatched) {
-      const item = document.createElement("li");
-      item.textContent = [entry.date, entry.description, entry.currency + " " + entry.amount.replace(/(\.\d\d.*?)0+$/, "$1"), "Firefly #" + entry.journal].join(" · ");
-      list.append(item);
-    }
-    details.querySelector("summary").textContent = "In Firefly only (" + comparison.unmatched.length + ")";
-    details.hidden = !comparison.unmatched.length;
-    details.open = false;
     const possible = byId("possible-matches"), possibleList = possible.querySelector("ul");
     report.rows.forEach((row,index) => {
       const outcome = comparison.results.get(row.line);
@@ -647,7 +661,7 @@ byId("compare").addEventListener("submit", async event => {
     let accounts = [], history = entries;
     if (missing) {
       const root = "/api/accounts/" + encodeURIComponent(account.value) + "/reconciliation/";
-      const before = new Date(effectiveStart + "T00:00:00Z");
+      const before = new Date(start.value + "T00:00:00Z");
       before.setUTCDate(before.getUTCDate() - tolerance - 1);
       const last = before.toISOString().slice(0,10);
       before.setUTCDate(before.getUTCDate() - 89);
@@ -662,8 +676,9 @@ byId("compare").addEventListener("submit", async event => {
         "Earlier history unavailable. Suggestions use account names and the current comparison only.";
     }
     const selection = prepareExport(bank, params, tolerance, accounts, history);
-    void verify(bank, comparison, {start:effectiveStart, end:effectiveEnd, tolerance, currency,
-      ...checkpoint, requestedStart:start.value, requestedEnd:end.value}, () => version === comparisonVersion, selection);
+    // Only the period backed by a posted balance may enter history and account badges.
+    void verify(bank, comparison, {start:start.value, end:effectiveEnd, tolerance, currency,
+      ...checkpoint, requestedEnd:end.value}, () => version === comparisonVersion, selection, review);
     renderPage();
   } catch (error) {
     if (version === comparisonVersion) message.textContent = "Comparison unavailable. " + error.message;
@@ -686,7 +701,7 @@ function prepareExport(bank, params, tolerance, accounts, history) {
   const missingLines = new Set(candidates.map(row=>row.line));
   const suggestions = mappingSuggestions(bank.filter(row=>missingLines.has(row.line)),history,accounts);
   prepareMappings(candidates,suggestions,index);
-  const review = mappingReview(byId("mapping-review"),accounts,index,suggestions,update);
+  const review = mappingReview(byId("mapping-review"),accounts,index,suggestions,update,shown);
   const previous = report.receipt;
   const restored = resumeBatch(previous, scope(comparison.results),
     report.rows, owner, !standard, auditTag);
@@ -704,7 +719,7 @@ function prepareExport(bank, params, tolerance, accounts, history) {
     const first = group.rows[0];
     const item = document.createElement("div");
     const heading = document.createElement("strong");
-    heading.textContent = [first.date, first.description, displayMoney(first.amount) + " each"].join(" · ");
+    heading.textContent = [first.date, first.description, shown(first.amount) + " each"].join(" · ");
     item.append(heading);
     for (const row of group.rows) {
       const detail = document.createElement("div");
@@ -742,7 +757,7 @@ function prepareExport(bank, params, tolerance, accounts, history) {
     byId("export-status").textContent = "";
     const net = [...approved].reduce((sum,row) => sum + row.amount, 0n);
     byId("verified-count").textContent = approved.size + " of " + held +
-      " missing repeats selected · Net change " + account.selectedOptions[0].dataset.currency + " " + displayMoney(net);
+      " missing repeats selected · Net change " + shown(net);
     selection.count = approved.size + selected.size;
     selection.unresolved = review(candidates.filter(row=>selected.has(row) || approved.has(row)),keepFocus);
     selection.net = [...selected].reduce((total,row) => total + row.amount,net);
@@ -774,7 +789,7 @@ function prepareExport(bank, params, tolerance, accounts, history) {
       else selected.delete(row);
       update();
     };
-    label.append(box, " Line " + row.line + " · " + row.date + " · " + displayMoney(row.amount) + " · " + row.description);
+    label.append(box, " Line " + row.line + " · " + row.date + " · " + shown(row.amount) + " · " + row.description);
     fragment.append(label);
   }
   list.replaceChildren(fragment);

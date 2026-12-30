@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {investigate,projectImport,renderFindings} from "../src/main/resources/static/reconciliation-findings.js";
+import {investigate,projectImport,renderFindings,renderReviewEntry} from "../src/main/resources/static/reconciliation-findings.js";
 
 const options = {start:"2025-02-01",end:"2025-02-28",balanceDate:"2025-02-28",tolerance:2};
 const row = {date:"2025-02-03",line:2,amount:"-30",currency:"USD",description:"Payment"};
@@ -89,11 +89,13 @@ test("Guided findings explain the gap and update when an import row is deselecte
   t.after(() => delete globalThis.document);
   const bank = [row,{...row,line:3,description:"Refund",amount:"10"}];
   const selection = {count:1,net:1000000000n};
-  renderFindings(createElement(),bank,{...check,fireflyUrl:"https://example.org",ledger:[{...pair[0],groupId:"42"},pair[1]],ledgerClose:"40",bankClose:"80",difference:"40"},
+  const findings = renderFindings(createElement(),bank,{...check,fireflyUrl:"https://example.org",ledger:[{...pair[0],groupId:"42"},pair[1]],ledgerClose:"40",bankClose:"80",difference:"40"},
     {...options,currency:"USD"},selection,{journals:new Map([[2,"1"]]),possibleLines:new Set()});
   const projection = nodes.find(n=>n.textContent?.includes("30.00 below"));
   assert.ok(projection);
-  assert.ok(nodes.some(n=>n.textContent?.startsWith("Transaction to review")));
+  assert.equal(findings.extra.length,1);
+  assert.ok(!nodes.some(n=>n.textContent==="Not found"));
+  renderReviewEntry(createElement(),findings.extra[0],{...options,currency:"USD"},{...check,fireflyUrl:"https://example.org"});
   assert.ok(nodes.some(n=>n.textContent?.includes("Only one matched your bank CSV")));
   assert.deepEqual(nodes.filter(n=>["Found","Not found"].includes(n.textContent)).map(n=>n.textContent),["Found","Not found"]);
   const link = nodes.find(n=>n.textContent?.startsWith("#1 ·"));

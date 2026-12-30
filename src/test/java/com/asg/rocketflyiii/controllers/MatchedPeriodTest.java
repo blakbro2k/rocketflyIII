@@ -24,7 +24,8 @@ class MatchedPeriodTest {
         insert(1, "Matched through CSV", 1, 3);
         insert(1, "Unreconciled", 1, 4);
         insert(1, "Reconciled", 0, 5);
-        insert(2, "Reconciled", 1, 6);
+        insert(2, "Reconciled", 1, 31);
+        insert(3, "Reconciled", 1, 6);
         var account = new Grant("account", "1");
         assertTrue(history.matches(new Scope(false, Set.of(account))).isEmpty());
         assertTrue(history.matches(new Scope(false, Set.of(Grant.RECONCILIATION))).isEmpty());

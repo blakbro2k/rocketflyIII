@@ -49,7 +49,7 @@ public class ReconciliationHistory {
         this.accounts = accounts;
     }
 
-    public record Row(LocalDate date, String amount, String description, String journal, boolean possible) {}
+    public record Row(LocalDate date, String amount, String description, String journal, boolean possible, Boolean repeat) {}
     public record Audit(LocalDate start, LocalDate end, String currency, int tolerance, String closing, LocalDate balanceDate, List<Row> rows) {}
     public record Summary(long checkedAt, LocalDate start, LocalDate end, String currency, int tolerance,
             LocalDate balanceDate, int bankRows, int matched, int possible, int additional, String bankClose, String ledgerClose,
@@ -165,7 +165,8 @@ public class ReconciliationHistory {
 
     public record Result(String outcome, String bankOpen, String ledgerOpen, String bankClose,
             String ledgerClose, String difference, boolean noOpening, boolean boundary, int additional,
-            String openingDate, String fireflyUrl, List<FireflyAccountService.LedgerEntry> ledger) {}
+            String openingDate, boolean initialIncluded, String fireflyUrl, List<FireflyAccountService.LedgerEntry> ledger,
+            ReconciliationGuidanceService.Guidance guidance) {}
 
     private static String plain(BigDecimal amount) {
         return amount == null ? null : amount.toPlainString();
@@ -179,17 +180,19 @@ public class ReconciliationHistory {
         var end = audit.end();
         require(start != null && end != null && !end.isBefore(start) && audit.tolerance() >= 0
                 && audit.tolerance() <= 7 && audit.rows() != null && audit.rows().size() <= 10000
-                && audit.currency() != null && audit.currency().matches("[A-Z0-9]{1,16}"));
+                && audit.currency() != null && !audit.currency().isBlank() && audit.currency().length() <= 32);
         var asOf = audit.balanceDate();
         require(end.equals(asOf) && audit.closing() != null);
         var close = money(audit.closing());
-        var ledger = accounts.ledger(id, start.minusDays(audit.tolerance()), end.plusDays(audit.tolerance()), scope);
+        var snapshot = accounts.auditLedger(id, start, end, audit.tolerance(), scope);
+        var ledger = snapshot.entries();
         var remaining = new HashMap<String, FireflyAccountService.LedgerEntry>();
         for (var entry : ledger) {
             require(audit.currency().equals(entry.currency()));
             remaining.put(entry.journal(), entry);
         }
-        int matched = 0, possible = 0;
+        int matched = 0, possible = 0, repeats = 0;
+        var missingNet = BigDecimal.ZERO;
         boolean boundary = false;
         var net = BigDecimal.ZERO;
         for (var row : audit.rows()) {
@@ -199,6 +202,10 @@ public class ReconciliationHistory {
             net = net.add(amount);
             if (row.journal() == null) {
                 if (row.possible()) possible++;
+                else {
+                    missingNet = missingNet.add(amount);
+                    if (Boolean.TRUE.equals(row.repeat())) repeats++;
+                }
                 continue;
             }
             var entry = remaining.remove(row.journal());
@@ -210,11 +217,19 @@ public class ReconciliationHistory {
             boundary |= date.isBefore(start) || date.isAfter(asOf);
             matched++;
         }
-        int additional = (int) remaining.values().stream().map(e -> LocalDate.parse(e.date()))
-                .filter(d -> !d.isBefore(start) && !d.isAfter(end)).count();
+        int additional = 0;
+        var extraNet = BigDecimal.ZERO;
+        for (var entry : remaining.values()) {
+            var date = LocalDate.parse(entry.date());
+            if (date.isBefore(start) || date.isAfter(end)) continue;
+            additional++;
+            extraNet = extraNet.add(money(entry.amount()));
+        }
         var open = close.subtract(net);
         var prior = start.minusDays(1);
         var ledgerOpen = balance(client.getDatedAccount(id, prior), prior, audit.currency());
+        if (snapshot.initial() != null && ledgerOpen != null)
+            ledgerOpen = ledgerOpen.add(money(snapshot.initial().toPlainString()));
         var last = client.getDatedAccount(id, asOf);
         require(audit.currency().equals(last.path("currency_code").asText("")));
         var ledgerClose = balance(last, asOf, audit.currency());
@@ -228,7 +243,8 @@ public class ReconciliationHistory {
         }
         return new Result(outcome, plain(open), plain(ledgerOpen), plain(close), plain(ledgerClose),
                 plain(BalanceCheck.difference(close, ledgerClose)), noOpening, boundary, additional,
-                last.path("opening_balance_date").asText(""), scope.admin() ? fireflyUrl : null, ledger);
+                last.path("opening_balance_date").asText(""), snapshot.initial() != null, scope.admin() ? fireflyUrl : null, ledger,
+                ReconciliationGuidanceService.explain(check, additional, extraNet, missingNet, repeats));
     }
 
     // A repeat check must still read the ledger. Deduplicate only after verification.

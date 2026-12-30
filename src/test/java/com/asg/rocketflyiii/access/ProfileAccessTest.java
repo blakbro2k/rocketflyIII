@@ -48,6 +48,7 @@ class ProfileAccessTest {
 
     @Autowired AccessStore store;
     @Autowired Passwords passwords;
+    @Autowired org.springframework.jdbc.core.simple.JdbcClient recoveryDb;
     @MockitoBean ProfileMail mail;
     @MockitoBean FireflyClient firefly;
     MockMvc mvc;
@@ -227,25 +228,25 @@ class ProfileAccessTest {
         mvc.perform(get("/display.html").session(admin)).andExpect(status().isOk());
         String symbolPath = "/api/admin/currency-symbols/USD";
         String displayPath = "/api/me/currency-display";
-        mvc.perform(withToken(put(symbolPath).contentType("application/json")
-                        .content("{\"symbol\":\"US$\"}"), family))
-                .andExpect(status().isForbidden());
-        mvc.perform(withToken(put(symbolPath).contentType("application/json")
-                        .content("{\"symbol\":\"US$\"}"), admin))
-                .andExpect(status().isOk());
+        when(firefly.getCurrenciesPage(1)).thenReturn(new FireflyPage(List.of(json.readTree("""
+                {"attributes":{"code":"TEST","symbol":"T$","decimal_places":4}}
+                """)), new FireflyMeta(new FireflyPagination(1, 1, 50, 1, 1))));
+        for (var user : List.of(admin, family)) {
+            mvc.perform(withToken(put(symbolPath).contentType("application/json")
+                            .content("{\"symbol\":\"US$\"}"), user))
+                    .andExpect(status().is4xxClientError());
+        }
         mvc.perform(withToken(put(displayPath).contentType("application/json")
                         .content("{\"symbols\":true}"), family))
                 .andExpect(status().isOk());
         mvc.perform(get(displayPath).session(family)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.symbols").value(true))
-                .andExpect(jsonPath("$.overrides.USD").value("US$"));
+                .andExpect(jsonPath("$.currencies.TEST.symbol").value("T$"))
+                .andExpect(jsonPath("$.currencies.TEST.decimals").value(4))
+                .andExpect(jsonPath("$.overrides").doesNotExist());
         mvc.perform(get(displayPath).session(admin)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.symbols").value(false));
-        mvc.perform(withToken(put(symbolPath).contentType("application/json")
-                        .content("{\"symbol\":\"\"}"), admin))
-                .andExpect(status().isOk());
-        mvc.perform(get(displayPath).session(family))
-                .andExpect(jsonPath("$.overrides.USD").doesNotExist());
+                .andExpect(jsonPath("$.symbols").value(false))
+                .andExpect(jsonPath("$.currencies.TEST.decimals").value(4));
         mvc.perform(get("/api/me").session(family))
                 .andExpect(jsonPath("$.roleName").value("Family"));
         mvc.perform(get("/api/admin/resources").session(family)).andExpect(status().isForbidden());
@@ -506,7 +507,16 @@ class ProfileAccessTest {
         var capture = org.mockito.ArgumentCaptor.forClass(String.class);
         verify(mail).sendReset(eq("test@example.org"), capture.capture());
         var reset = Map.of("token", capture.getValue(), "password", "after-recovery");
+        var beforeReset = login("family", PASSWORD);
+        assertEquals(1, recoveryDb.sql("UPDATE rf_recovery SET expires=0 WHERE digest=?")
+                .param(Passwords.digest(capture.getValue())).update());
+        passwordPost(new MockHttpSession(), "/api/recovery/finish", reset, 400);
+        mvc.perform(get("/api/me").session(beforeReset)).andExpect(status().isOk());
+        passwords.issue("family");
+        verify(mail, times(2)).sendReset(eq("test@example.org"), capture.capture());
+        reset = Map.of("token", capture.getValue(), "password", "after-recovery");
         passwordPost(new MockHttpSession(), "/api/recovery/finish", reset, 200);
+        mvc.perform(get("/api/me").session(beforeReset)).andExpect(status().isUnauthorized());
         passwordPost(new MockHttpSession(), "/api/recovery/finish", reset, 400);
         login("family", "after-recovery");
         var otherSession = login("owner", PASSWORD);
@@ -596,7 +606,14 @@ class ProfileAccessTest {
         for (String path : List.of(list + "/8", list + "/8/summary", list + "/9")) {
             mvc.perform(get(path).session(family).param("month", month.toString())).andExpect(status().isForbidden());
         }
-        store.saveRole(roleId, new AccessStore.RoleInput("Family", Set.of(new AccessStore.Grant("budget", "12"))));
+        var reduced = new AccessStore.RoleInput("Family", Set.of(new AccessStore.Grant("budget", "12")));
+        mvc.perform(withToken(put("/api/admin/roles/" + roleId)
+                        .contentType("application/json").content(json.writeValueAsString(reduced)), admin))
+                .andExpect(status().isOk());
+        mvc.perform(get(detail).session(family).param("month", month.toString()))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(list).session(second).param("month", month.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].attributes.amount_avg").value(999));
         mvc.perform(get(list).session(family).param("month", month.toString())).andExpect(content().string("[]"));
         mvc.perform(get(summary).session(family).param("month", month.toString())).andExpect(status().isForbidden());
     }

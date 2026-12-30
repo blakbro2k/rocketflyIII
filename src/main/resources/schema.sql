@@ -18,10 +18,7 @@ CREATE TABLE IF NOT EXISTS rf_grant (
 );
 ALTER TABLE rf_profile ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT TRUE NOT NULL;
 ALTER TABLE rf_profile ADD COLUMN IF NOT EXISTS currency_symbols BOOLEAN DEFAULT FALSE NOT NULL;
-CREATE TABLE IF NOT EXISTS rf_currency_symbol (
-    code VARCHAR(3) PRIMARY KEY,
-    symbol VARCHAR(16) NOT NULL
-);
+-- Legacy rf_currency_symbol rows are ignored. Leave existing tables intact for rollback.
 
 -- Older databases have no creation order. Protect all existing administrators on upgrade.
 ALTER TABLE rf_profile ADD COLUMN IF NOT EXISTS root_admin BOOLEAN;
@@ -45,7 +42,7 @@ CREATE TABLE IF NOT EXISTS rf_reconciliation (
     period_start DATE NOT NULL,
     period_end DATE NOT NULL,
     balance_date DATE NOT NULL,
-    currency VARCHAR(16) NOT NULL,
+    currency VARCHAR(32) NOT NULL,
     tolerance INT NOT NULL,
     bank_rows INT NOT NULL,
     matched INT NOT NULL,
@@ -57,6 +54,7 @@ CREATE TABLE IF NOT EXISTS rf_reconciliation (
     ledger_open DECIMAL(50,8),
     outcome VARCHAR(24) NOT NULL
 );
+ALTER TABLE rf_reconciliation ALTER COLUMN currency VARCHAR(32) NOT NULL;
 CREATE INDEX IF NOT EXISTS rf_account_runs ON rf_reconciliation(account_id, run_id);
 
 -- Older attempts retain their original rows. Only newly verified periods have keys.

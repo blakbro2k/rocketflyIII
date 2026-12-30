@@ -1,3 +1,4 @@
+import { refreshCurrencies } from "./currency.js";
 import { loadActivity, renderChart } from "./budget-chart.js";
 import { navigationLink } from "./navigation.js";
 const budgetList = document.querySelector("#budget-list");
@@ -24,7 +25,8 @@ function moveBudgets(direction) {
 
 import { monthPicker } from "./settings.js";
 
-async function loadBudgets() {
+async function loadBudgets(event) {
+  if (event) await refreshCurrencies();
   const month = monthPicker.value;
   monthPicker.disabled = true;
   budgetRefresh.disabled = true;
@@ -79,5 +81,5 @@ budgetList.addEventListener("scroll", updateBudgetNavigation);
 new ResizeObserver(updateBudgetNavigation).observe(budgetList);
 loadBudgets();
 window.addEventListener("pageshow", event => {
-  if (event.persisted) loadBudgets();
+  if (event.persisted) loadBudgets(event);
 });

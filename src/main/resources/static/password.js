@@ -3,6 +3,12 @@ import { api } from "./access-ui.js";
 const token = location.hash.slice(1);
 const feedback = document.querySelector("#feedback");
 const requestForm = document.querySelector("#request");
+// Pasting the email link into the request tab changes only the fragment.
+// Run the same initialization and fragment cleanup as a newly opened link.
+if (requestForm) window.addEventListener("hashchange", () => {
+  if (location.hash) location.reload();
+});
+
 function unavailable() {
   requestForm.hidden = true;
   feedback.textContent = "Please contact your administrator.";

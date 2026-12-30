@@ -1,4 +1,3 @@
-import {displayMoney} from "./bank-csv.js";
 
 // Preserve the bank text for display and export. Only comparison keys are normalized.
 function merchantKey(text) {
@@ -99,7 +98,7 @@ export function mappingProblems(rows, index) {
   return issues;
 }
 
-export function mappingReview(root, accounts, index, suggestions, changed) {
+export function mappingReview(root, accounts, index, suggestions, changed, money) {
   const el = tag => document.createElement(tag);
   const status = el("p"), controls = el("div"), cards = el("div");
   status.setAttribute("role","status");
@@ -144,7 +143,7 @@ export function mappingReview(root, accounts, index, suggestions, changed) {
       const card = el("div"), title = el("strong"), hint = el("p"), select = el("select");
       const search = el("input"), name = el("input"), error = el("small");
       const line = "Line " + row.line;
-      title.textContent = line + " · " + row.date + " · " + displayMoney(row.amount) + " · " + row.description;
+      title.textContent = line + " · " + row.date + " · " + money(row.amount) + " · " + row.description;
       hint.textContent = suggestion.label;
       const candidates = suggestion.candidates;
       if (candidates.some(a=>!compatible(row,a)))

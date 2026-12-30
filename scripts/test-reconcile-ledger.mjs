@@ -36,3 +36,14 @@ test("A complete bank match still exposes an additional Firefly withdrawal", () 
   assert.equal(result.possibleLines.size,0);
   assert.deepEqual(result.unmatched.map(e=>e.journal),["698"]);
 });
+
+test('#114 three identical purchases reserve two distinct journals in either ledger order', () => {
+  const ledger = [entry('9'),entry('3')];
+  for (const entries of [ledger,[...ledger].reverse()]) {
+    const result = reconcile([row(2),row(3),row(4)],entries,day,day,2);
+    assert.equal(result.journals.size,2);
+    assert.deepEqual(new Set(result.journals.values()),new Set(['9','3']));
+    assert.equal([...result.results.values()].filter(x=>x === 'No Firefly match found').length,1);
+    assert.equal(result.possibleLines.size,0);
+  }
+});

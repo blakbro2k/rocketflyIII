@@ -44,4 +44,30 @@ class ReconciliationLedgerTest {
         assertThrows(ResponseStatusException.class, () -> service.ledger(1, date, date, new Scope(false, Set.of())));
         assertThrows(ResponseStatusException.class, () -> service.ledger(1, date, date, new Scope(false, Set.of())));
     }
+
+    @Test
+    void separatesOnlyTheTypedSeedOnTheRecordedFirstDay() {
+        when(client.getDatedAccount(1, date)).thenReturn(json.readTree("""
+                {"type":"asset","currency_code":"USD","opening_balance_date":"2025-01-31"}
+                """));
+        var rows = json.readTree("""
+                {"id":"1","attributes":{"transactions":[
+                  {"date":"2025-01-31","source_id":"1","destination_id":"2","type":"opening balance",
+                   "transaction_journal_id":"11","amount":"50","currency_code":"USD"},
+                  {"date":"2025-01-31","source_id":"1","destination_id":"2","type":"withdrawal",
+                   "description":"Initial balance","transaction_journal_id":"12","amount":"5","currency_code":"USD"}
+                ]}}
+                """);
+        var page = new FireflyPage(List.of(rows), new FireflyMeta(new FireflyPagination(1, 1, 1, 1, 1)));
+        when(client.getAccountTransactions(eq(1L), any(), eq(date), eq(1))).thenReturn(page);
+        var service = new FireflyAccountService(client);
+        var scope = new Scope(true, Set.of());
+        var first = service.auditLedger(1, date, date, 0, scope);
+        assertEquals("-50", first.initial().toPlainString());
+        assertEquals(1, first.entries().size());
+        assertEquals("12", first.entries().getFirst().journal());
+        var earlier = service.auditLedger(1, date.minusDays(1), date, 0, scope);
+        assertNull(earlier.initial());
+        assertEquals(2, earlier.entries().size());
+    }
 }

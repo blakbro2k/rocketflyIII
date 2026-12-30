@@ -2,12 +2,9 @@ name: Docker distribution
 on:
   pull_request:
     branches: [dev, main]
-    paths:
-      - Dockerfile
-      - distribution/**
-      - src/**
-      - pom.xml
-      - .github/workflows/docker-distribution.yml
+  workflow_dispatch:
+  schedule:
+    - cron: '23 7 * * *'
   release:
     types: [published]
 
@@ -16,11 +13,14 @@ permissions:
 
 jobs:
   smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
-      - name: Check navigation link rendering
-        run: node --test scripts/test-navigation.mjs
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Run all JavaScript tests
+        run: node --experimental-test-coverage --test scripts/test-*.mjs
       - name: Build and exercise local installation
         env:
           FIREFLY_BASE_URL: http://host.docker.internal:8081
@@ -29,17 +29,60 @@ jobs:
         working-directory: distribution
         run: |
           python3 -m unittest discover -s . -p test_launch.py -v
-          docker build --build-arg ROCKETFLY_VERSION=0.0.0 --target build -t rocketflyiii-build-check ..
+          build_check() {
+            docker build --build-arg ROCKETFLY_VERSION=0.0.0 --target build -t rocketflyiii-build-check ..
+          }
+          build_check || { sleep 5 && build_check; }
           docker run --rm rocketflyiii-build-check sh -c 'jar xf target/rocketflyiii-*.jar BOOT-INF/classes/static/version.json && grep -Fx '\''{"version":"0.0.0"}'\'' BOOT-INF/classes/static/version.json'
-          docker run --rm rocketflyiii-build-check sh mvnw -B -Dtest=ProfileAccessTest,TransferDetectionServiceTest,SubscriptionControllerTest test
-          docker build -t ghcr.io/blakbro2k/rocketflyiii:smoke ..
+          docker run --rm -v "$RUNNER_TEMP/site:/src/target/site" rocketflyiii-build-check sh mvnw -B org.jacoco:jacoco-maven-plugin:0.8.13:prepare-agent test org.jacoco:jacoco-maven-plugin:0.8.13:report
+          docker build --build-arg ROCKETFLY_VERSION=0.0.0 -t ghcr.io/blakbro2k/rocketflyiii:smoke ..
           docker compose up -d --pull never
           python3 -c "from launch import wait_for_startup; wait_for_startup('http://127.0.0.1:8080')"
-          docker compose exec -T rocketflyiii java /app/SetupToken.java >/dev/null
-          docker compose down -v
+          token=$(docker compose exec -T rocketflyiii java /app/SetupToken.java | awk '{print $NF}')
+          echo "::add-mask::$token"
+          cd ..
+          npm install --no-save --ignore-scripts @playwright/test@1.57.0
+          npx playwright install --with-deps chromium
+          python3 qa/firefly_fixture.py &
+          SETUP_TOKEN="$token" npx playwright test qa/reconciliation.spec.cjs --workers=1 --reporter=list --timeout=12000
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: synthetic-browser-traces
+          path: test-results/**/trace.zip
+          retention-days: 2
+      - name: Remove disposable installation
+        if: always()
+        working-directory: distribution
+        run: FIREFLY_BASE_URL=http://localhost FIREFLY_API_TOKEN=unused docker compose down -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: java-coverage
+          path: ${{ runner.temp }}/site/jacoco
+          if-no-files-found: error
+          retention-days: 7
+
+  analysis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - run: |
+          mvn -B -ntp compile com.github.spotbugs:spotbugs-maven-plugin:4.9.3.0:spotbugs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spotbugs
+          path: target/spotbugsXml.xml
+          if-no-files-found: error
+          retention-days: 7
 
   publish:
-    needs: smoke
+    needs: [smoke, analysis]
     if: github.event_name == 'release' && !github.event.release.prerelease
     runs-on: ubuntu-latest
     concurrency: rocketflyiii-publish

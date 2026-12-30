@@ -12,7 +12,7 @@ export async function loadActivity(id, month) {
 }
 
 export function money(amount, currency) {
-  return formatAmount(amount, currency, { maximumFractionDigits: 12 });
+  return formatAmount(amount, currency);
 }
 
 export function renderChart(container, activity, { compact = false } = {}) {

@@ -12,15 +12,16 @@ export function targetBalance(candidate, value, date) {
 
 export function openingRange(start, end, openingDate) {
   const opening = openingDate?.slice(0,10);
-  if (!opening || start > opening) return null;
+  if (!opening || start >= opening) return null;
   if (end <= opening) return {opening, suggested:null};
   const next = new Date(opening + "T00:00:00Z");
   next.setUTCDate(next.getUTCDate() + 1);
   return {opening, suggested:next.toISOString().slice(0,10)};
 }
 
-export function validCutoff(date, latest, end) {
-  return Boolean(latest && date && date >= latest && date <= end);
+export function validCutoff(date, latest, end, start) {
+  const earliest = latest ?? start;
+  return Boolean(earliest && date && date >= earliest && date <= end);
 }
 
 export function guideSteps(standard, repeats, completed=false) {

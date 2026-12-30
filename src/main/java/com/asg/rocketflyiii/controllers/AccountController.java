@@ -66,7 +66,7 @@ public class AccountController {
         if (end.isBefore(start) || tolerance < 0 || tolerance > 7) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid reconciliation period or tolerance");
         }
-        return accounts.ledger(id, start.minusDays(tolerance), end.plusDays(tolerance), scope);
+        return accounts.auditLedger(id, start, end, tolerance, scope).entries();
     }
 
     public record MappingAccount(String id, String name, String type) {}

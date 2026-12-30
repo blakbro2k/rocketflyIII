@@ -1,3 +1,4 @@
+import { refreshCurrencies } from "./currency.js";
 import { amount, dateLabel, paymentStatus, repeats } from "./subscription-format.js";
 import { monthPicker } from "./settings.js";
 import { navigationLink } from "./navigation.js";
@@ -6,7 +7,8 @@ const subscriptionTable = document.querySelector("#subscription-table");
 const subscriptionStatus = document.querySelector("#subscription-status");
 const subscriptionRefresh = document.querySelector("#subscription-refresh");
 
-async function loadSubscriptions() {
+async function loadSubscriptions(event) {
+  if (event) await refreshCurrencies();
   subscriptionRefresh.disabled = true;
   subscriptionTable.hidden = true;
   subscriptionTable.tBodies[0].replaceChildren();
