@@ -386,7 +386,16 @@ test('partial statement keeps the first-day seed and projects selected imports o
   const lookups = [];
   page.on('request',request=>{ if (request.url().endsWith('/counterparties')) lookups.push(request.url()); });
   await page.fill('#start','2025-01-05');
+  const startRow = page.locator('#audit label').filter({has:page.locator('#start')});
   await page.selectOption('#scope','all');
+  await expect(startRow).toBeHidden();
+  await expect(page.locator('#end')).toBeEditable();
+  await page.selectOption('#scope','window');
+  await expect(startRow).toBeVisible();
+  await expect(page.locator('#start')).toBeEditable();
+  await expect(page.locator('#start')).toHaveValue('2025-01-05');
+  await page.selectOption('#scope','all');
+  await expect(startRow).toBeHidden();
   await page.click('#continue');
   await expect(page.locator('#upload')).toBeVisible();
   await expect(page.locator('#opening-check')).toBeHidden();
