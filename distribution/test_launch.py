@@ -92,7 +92,7 @@ class UpgradeTests(unittest.TestCase):
                 self.assertEqual(run.call_args.kwargs["env"]["ROCKETFLY_TAG"], "v0.2.0")
                 invoke("--upgrade", "stable")
                 self.assertEqual(run.call_args.args[0][-1], "images")
-                ready.assert_called_with("http://127.0.0.1:18080")
+                ready.assert_called_with("http://127.0.0.1:18080", launch.os.getenv("COMPOSE_PROJECT_NAME") or "rocketflyiii")
                 self.assertFalse(any("exec" in c.args[0] for c in run.call_args_list))
 
 
