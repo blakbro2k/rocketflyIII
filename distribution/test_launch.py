@@ -30,7 +30,7 @@ class ConnectionTests(unittest.TestCase):
                 "builtins.input", side_effect=["https://example.org/firefly///", ""]
             ):
                 with patch("launch.check_port"):
-                    launch.configure()
+                    launch.configure({})
                 settings = json.loads(config.read_text())
                 self.assertEqual(settings["FIREFLY_BASE_URL"], "https://example.org/firefly")
                 settings["FIREFLY_BASE_URL"] += "/"
@@ -115,10 +115,10 @@ class InstallerTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as folder, patch.object(
                 launch, "CONFIG", Path(folder) / "connection.json"
             ), patch("launch.check_port"), patch("launch.getpass", return_value="fixture"), patch(
-                "builtins.input", side_effect=["https://example.org", "18080"]
+                "builtins.input", side_effect=["", "", "https://example.org", "18080"]
             ), patch("launch.wait_for_startup"), patch("launch.subprocess.run"), patch(
                 "launch.webbrowser.open"
-            ) as browser, patch.dict("os.environ", {"SSH_CONNECTION": ""}), patch(
+            ) as browser, patch.dict("os.environ", {"SSH_CONNECTION": ""}, clear=True), patch(
                 "sys.argv", ["launch.py", *flags]
             ):
                 launch.main()
@@ -127,3 +127,38 @@ class InstallerTests(unittest.TestCase):
                     browser.assert_not_called()
                 else:
                     browser.assert_called_once_with("http://127.0.0.1:18080/setup.html")
+
+
+class InstallOptionsTests(unittest.TestCase):
+    def test_first_run_and_restart(self):
+        cases = [
+            ([], {}, ["", ""], "rocketflyiii", "stable"),
+            ([], {}, ["uat", "v0.2.2"], "uat", "v0.2.2"),
+            ([], {"COMPOSE_PROJECT_NAME": "custom"}, ["stable"], "custom", "stable"),
+            ([], {"ROCKETFLY_TAG": "local-dev"}, ["test"], "test", "local-dev"),
+            (["-project-name", "uat", "-rf-version", "v0.2.2"],
+             {"COMPOSE_PROJECT_NAME": "other", "ROCKETFLY_TAG": "stable"}, [], "uat", "v0.2.2"),
+        ]
+        for flags, env, answers, project, tag in cases:
+            with self.subTest(flags=flags, env=env), tempfile.TemporaryDirectory() as folder, patch.object(
+                launch, "CONFIG", Path(folder) / "connection.json"
+            ), patch.dict("os.environ", env, clear=True), patch("launch.check_port"), patch(
+                "launch.getpass", return_value="fixture"
+            ), patch("builtins.input", side_effect=answers + ["https://example.org", "18081"]), patch(
+                "launch.wait_for_startup"
+            ), patch("launch.subprocess.run") as run:
+                with patch("sys.argv", ["launch.py", "--no-browser", *flags]):
+                    launch.main()
+                with patch.dict("os.environ", {"COMPOSE_PROJECT_NAME": "other", "ROCKETFLY_TAG": "other"}), patch(
+                    "sys.argv", ["launch.py"]
+                ):
+                    launch.main()
+                for call in run.call_args_list:
+                    if "env" in call.kwargs:
+                        self.assertEqual(call.kwargs["env"]["COMPOSE_PROJECT_NAME"], project)
+                        self.assertEqual(call.kwargs["env"]["ROCKETFLY_TAG"], tag)
+
+    def test_invalid_options_before_credentials(self):
+        for project, tag in [("Bad Name", "stable"), ("uat", "repo/tag")]:
+            with self.assertRaises(ValueError):
+                launch.install_options(launch.argparse.Namespace(project_name=project, rf_version=tag))

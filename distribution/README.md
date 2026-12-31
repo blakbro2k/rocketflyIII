@@ -20,6 +20,17 @@ Expand-Archive local.zip -DestinationPath .
 py -3 launch.py
 ```
 
+### Windows with Git Bash
+
+Start Docker Desktop and extract the ZIP. In Git Bash, open the extracted folder and use
+`winpty` for interactive input, including the hidden Firefly token.
+
+```bash
+winpty py -3 launch.py
+```
+
+If `winpty` is unavailable, open PowerShell in that folder and run `py -3 launch.py`.
+
 ### macOS or Ubuntu 24.04
 
 On macOS install [Python](https://www.python.org/downloads/macos/) and [Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-install/). Open Docker from Applications and wait for the engine.
@@ -33,6 +44,20 @@ curl -fL https://github.com/blakbro2k/rocketflyIII/releases/latest/download/rock
 unzip local.zip &&
 python3 launch.py
 ```
+
+## Choose a project and version on first launch
+
+Press Enter at both prompts for project `rocketflyiii` and version `stable`. For a second
+installation use a separate folder, a unique project name and a free port. Reusing a
+project name can reuse its container and data. A project named `rocketflyiii-uat` uses
+container `rocketflyiii-uat-rocketflyiii-1`. Substitute your container name in the commands below.
+
+You can skip either prompt with `--project-name` or `--rf-version`, for example
+`winpty py -3 launch.py --project-name rocketflyiii-uat --rf-version v0.2.2`.
+Flags take priority over `COMPOSE_PROJECT_NAME` and `ROCKETFLY_TAG`. The launcher
+prompts only for missing choices and saves both in connection.json. On later runs saved
+values take priority over the shell. For older installations without saved choices,
+continue setting the original environment variables. Use `--upgrade` for version changes.
 
 ## Complete setup
 

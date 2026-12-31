@@ -58,7 +58,25 @@ def check_docker():
             raise RuntimeError(remedy) from error
 
 
-def configure():
+def install_options(args):
+    project = args.project_name
+    if project is None:
+        project = os.getenv("COMPOSE_PROJECT_NAME") or (
+            input("Docker Compose project name [rocketflyiii]: ").strip() or "rocketflyiii"
+        )
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", project):
+        raise ValueError("Use lowercase letters, digits, hyphens or underscores. Start with a letter or digit.")
+    tag = args.rf_version
+    if tag is None:
+        tag = os.getenv("ROCKETFLY_TAG") or (
+            input("Rocketfly III version (vX.Y.Z or stable) [stable]: ").strip() or "stable"
+        )
+    if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}", tag):
+        raise ValueError("Enter a Docker image tag such as stable or v0.2.2.")
+    return {"COMPOSE_PROJECT_NAME": project, "ROCKETFLY_TAG": tag}
+
+
+def configure(options):
     print("Enter the Firefly III URL reachable from inside Docker.")
     print("For Firefly on this computer, use host.docker.internal and its published port.")
     url = input("Firefly III base URL: ").strip().rstrip("/")
@@ -72,13 +90,13 @@ def configure():
         raise ValueError("A Firefly III token is required.")
     port = port_number(input("Local Rocketfly III port [8080]: ").strip() or "8080")
     check_port(port)
-    settings = {"FIREFLY_BASE_URL": url, "FIREFLY_API_TOKEN": token, "ROCKETFLY_PORT": str(port)}
+    settings = {**options, "FIREFLY_BASE_URL": url, "FIREFLY_API_TOKEN": token, "ROCKETFLY_PORT": str(port)}
     with os.fdopen(os.open(CONFIG, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as stream:
         json.dump(settings, stream)
     return settings
 
 
-def wait_for_startup(base):
+def wait_for_startup(base, project="rocketflyiii"):
     deadline = time.monotonic() + 60
     while True:
         try:
@@ -89,7 +107,7 @@ def wait_for_startup(base):
             if remaining <= 0:
                 raise RuntimeError(
                     f"Rocketfly III did not become ready at {base}. Last error: {error}. "
-                    "Check docker logs rocketflyiii-rocketflyiii-1."
+                    f"Check docker logs {project}-rocketflyiii-1."
                 ) from error
             time.sleep(min(1, remaining))
 
@@ -155,7 +173,11 @@ def main():
     parser.add_argument("--upgrade", metavar="TAG",
                         help="Upgrade an existing installation to vX.Y.Z or stable. Back up first.")
     parser.add_argument("--no-browser", action="store_true", help="Print the setup link without opening it")
+    parser.add_argument("--project-name", "-project-name", help="First install only. Docker Compose project name")
+    parser.add_argument("--rf-version", "-rf-version", help="First install only. Rocketfly III image tag")
     args = parser.parse_args()
+    if CONFIG.exists() and (args.project_name is not None or args.rf_version is not None):
+        parser.error("Project and version options are for new installations only. Use --upgrade to change versions.")
     if args.check_upgrade and (not CONFIG.is_file() or args.port or args.setup or args.upgrade is not None):
         parser.error("Use --check-upgrade alone inside an existing installation.")
     if args.upgrade is not None:
@@ -167,7 +189,7 @@ def main():
         parser.error("Run the launcher once to configure the Firefly connection first.")
     check_docker()
     first = not CONFIG.exists()
-    settings = configure() if first else json.loads(CONFIG.read_text())
+    settings = configure(install_options(args)) if first else json.loads(CONFIG.read_text())
     original_url = settings["FIREFLY_BASE_URL"]
     settings["FIREFLY_BASE_URL"] = original_url.rstrip("/")
     changed = args.port is not None and args.port != str(settings["ROCKETFLY_PORT"])
@@ -177,6 +199,8 @@ def main():
     env = os.environ.copy()
     for key in ("FIREFLY_BASE_URL", "FIREFLY_API_TOKEN", "ROCKETFLY_PORT"):
         env[key] = settings[key]
+    if settings.get("COMPOSE_PROJECT_NAME"):
+        env["COMPOSE_PROJECT_NAME"] = settings["COMPOSE_PROJECT_NAME"]
     if args.upgrade or settings.get("ROCKETFLY_TAG"):
         env["ROCKETFLY_TAG"] = args.upgrade or settings["ROCKETFLY_TAG"]
     compose = ["docker", "compose", "-f", str(HOME_DIR / "compose.yaml")]
@@ -194,7 +218,7 @@ def main():
     if changed or settings["FIREFLY_BASE_URL"] != original_url:
         save_settings(settings)
     base = "http://127.0.0.1:" + env["ROCKETFLY_PORT"]
-    wait_for_startup(base)
+    wait_for_startup(base, env.get("COMPOSE_PROJECT_NAME") or "rocketflyiii")
     if args.upgrade:
         subprocess.run(compose + ["images"], env=env, check=True)
     if first or args.setup:
