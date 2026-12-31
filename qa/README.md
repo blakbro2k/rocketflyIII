@@ -57,3 +57,13 @@ HTTPS certificate only in the isolated test contexts. SMTP verifies the test cer
 The browser checks delivery, a one-time reset, session invalidation, root and role
 boundaries and the guidance after the inbox stops. Run through the integration script
 on a disposable runner. Never attach mailbox contents or reset links to test reports.
+
+### Populated Linux upgrade (#117)
+
+Run `bash qa/integration.sh` on a disposable Linux runner with the Extended QA dependencies.
+The populated upgrade step requires the preceding importer fixtures and published v0.2.1 and v0.2.2 images.
+It creates a separate project on the fixture network, binds loopback port 18086, seeds a real
+reconciliation and a limited profile, and stops the application before copying configuration and /data.
+It exercises the distribution launcher, signs in after upgrade and restart, then starts v0.2.1
+with the saved configuration and a second volume restored from the archive. Both test volumes
+are discarded at exit. Never supply live credentials or production volumes.
