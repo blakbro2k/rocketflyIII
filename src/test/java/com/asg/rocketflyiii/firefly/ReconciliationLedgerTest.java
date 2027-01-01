@@ -70,4 +70,25 @@ class ReconciliationLedgerTest {
         assertNull(earlier.initial());
         assertEquals(2, earlier.entries().size());
     }
+    @Test
+    void liabilityLedgerSignsFollowAccountSideNotTransactionType() {
+        when(client.getDatedAccount(1, date)).thenReturn(json.readTree("""
+                {"type":"liabilities","currency_code":"USD"}
+                """));
+        var rows = json.readTree("""
+                {"id":"1","attributes":{"transactions":[
+                  {"date":"2025-01-31","source_id":"2","destination_id":"1","type":"withdrawal",
+                   "transaction_journal_id":"11","amount":"100","currency_code":"USD"},
+                  {"date":"2025-01-31","source_id":"1","destination_id":"2","type":"deposit",
+                   "transaction_journal_id":"12","amount":"20","currency_code":"USD"},
+                  {"date":"2025-01-31","source_id":"2","destination_id":"1","type":"transfer",
+                   "transaction_journal_id":"13","amount":"5","currency_code":"USD"}
+                ]}}
+                """);
+        when(client.getAccountTransactions(1, date, date, 1)).thenReturn(
+                new FireflyPage(List.of(rows), new FireflyMeta(new FireflyPagination(1, 1, 1, 1, 1))));
+        var entries = new FireflyAccountService(client).ledger(1, date, date, new Scope(true, Set.of()));
+        assertEquals(List.of("100", "-20", "5"), entries.stream().map(e -> e.amount()).toList());
+        assertEquals(List.of("11", "12", "13"), entries.stream().map(e -> e.journal()).toList());
+    }
 }

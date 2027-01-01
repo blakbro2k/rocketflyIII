@@ -1,6 +1,7 @@
 package com.asg.rocketflyiii.controllers;
 
 import com.asg.rocketflyiii.controllers.AccountController.MappingAccount;
+import com.asg.rocketflyiii.firefly.services.FireflyAccountService;
 import java.text.Normalizer;
 import java.util.*;
 import java.util.regex.Pattern;
@@ -41,7 +42,8 @@ final class MerchantSuggestions {
         Map<String, MappingAccount> allowed = new HashMap<>();
         Map<String, Set<String>> exact = new HashMap<>(), prefixes = new HashMap<>();
         for (var a : accounts) {
-            if (!Set.of("expense", "revenue", "asset").contains(a.type().toLowerCase(Locale.ROOT))) continue;
+            if (!Set.of("expense", "revenue").contains(a.type().toLowerCase(Locale.ROOT))
+                    && !FireflyAccountService.isReconciliationType(a.type())) continue;
             allowed.put(a.id(), a);
             String k = key(a.name());
             exact.computeIfAbsent(k, x -> new LinkedHashSet<>()).add(a.id());
@@ -63,7 +65,7 @@ final class MerchantSuggestions {
             String expected = row.outgoing() ? "expense" : "revenue";
             var compatible = ids.stream().filter(id -> {
                 String type = allowed.get(id).type();
-                return type.equalsIgnoreCase(expected) || type.equalsIgnoreCase("asset");
+                return type.equalsIgnoreCase(expected) || FireflyAccountService.isReconciliationType(type);
             }).limit(61).toList();
             boolean auto = compatible.size() == 1 && allowed.get(compatible.get(0)).type().equalsIgnoreCase(expected);
             if (!compatible.isEmpty()) ids = new LinkedHashSet<>(compatible);

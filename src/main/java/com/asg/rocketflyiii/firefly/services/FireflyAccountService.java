@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -41,6 +43,23 @@ public class FireflyAccountService {
         return FireflyPage.collect(page -> client.getAccountsPage(type, page));
     }
 
+    public static boolean isLiabilityType(String type) {
+        return Set.of("liability", "liabilities", "debt", "loan", "mortgage")
+                .contains(type.toLowerCase(Locale.ROOT));
+    }
+
+    public static boolean isReconciliationType(String type) {
+        return "asset".equalsIgnoreCase(type) || isLiabilityType(type);
+    }
+
+    public void requireReconciliationAccount(long id) {
+        String accountId = Long.toString(id);
+        for (String type : List.of("asset", "liability")) {
+            if (getAccounts(type).stream().anyMatch(item -> accountId.equals(item.path("id").asText("")))) return;
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select an asset or liability account");
+    }
+
     public String openingDate(long id, LocalDate date) {
         return auditableAccount(id, date).path("opening_balance_date").asText("");
     }
@@ -48,7 +67,7 @@ public class FireflyAccountService {
     private JsonNode auditableAccount(long id, LocalDate date) {
         var account = client.getDatedAccount(id, date);
         var type = account.path("type").asString("");
-        if (!type.equals("asset") && !type.equals("liability") && !type.equals("liabilities")) {
+        if (!isReconciliationType(type)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select an asset or liability account");
         }
         return account;

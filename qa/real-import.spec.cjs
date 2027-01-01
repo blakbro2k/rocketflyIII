@@ -137,3 +137,65 @@ test('#114 browser files survive partial imports, repeats and stale verification
   expect(stale.status()).toBe(409);
   expect((await (await page.request.get(history)).json()).recent).toHaveLength(1);
 });
+
+test('#142 mortgage CSV payment and reversal round-trip with the real importer', async ({page, request}) => {
+  test.setTimeout(150000);
+  const firefly = async (resource, method='GET', data) => {
+    const response = await request.fetch('http://127.0.0.1:18082/api/v1/' + resource, {
+      method, data, headers:{Authorization:'Bearer ' + process.env.FIREFLY_III_ACCESS_TOKEN, Accept:'application/json'}
+    });
+    expect(response.ok(), method + ' ' + resource + ': ' + await response.text()).toBeTruthy();
+    return response.json();
+  };
+  const checking = (await firefly('accounts','POST',{name:'Mortgage Paying Checking',type:'asset',
+    account_role:'defaultAsset',currency_code:'USD',opening_balance:'1000',opening_balance_date:'2024-12-31'})).data.id;
+  const mortgage = (await firefly('accounts','POST',{name:'Synthetic Mortgage',type:'liabilities',
+    liability_type:'mortgage',liability_direction:'debit',currency_code:'USD',
+    opening_balance:'1000',opening_balance_date:'2024-12-31'})).data.id;
+  await firefly('transactions','POST',{error_if_duplicate_hash:false,apply_rules:false,fire_webhooks:false,transactions:[{
+    type:'withdrawal',date:'2025-01-03',amount:'100',description:'Existing payment',
+    source_id:checking,destination_id:mortgage,currency_code:'USD'
+  }]});
+  const snapshot = async () => Number((await firefly('accounts/'+mortgage+'?date=2025-01-31')).data.attributes.current_balance);
+  const closing = (await snapshot()) + 50 - 20;
+  await login(page,credentials);
+  await previewStatement(page,mortgage,'Date,Description,Amount\n2025-01-03,Existing payment,100\n2025-01-08,Manual payment,50\n2025-01-11,Payment reversal,-20');
+  await page.fill('#closing',String(closing));
+  await page.fill('#balance-date','2025-01-31');
+  await compare(page);
+  await expect(page.locator('#rows')).toContainText('Matched');
+  await expect(page.locator('#export-rows input')).toHaveCount(2);
+  await page.check('#map-accounts');
+  await page.selectOption('#mapping-review [data-line="3"] select',checking);
+  await page.selectOption('#mapping-review [data-line="4"] select',checking);
+  await page.click('#guide-continue');
+  await expect(page.locator('#audit-tag-status')).toContainText('Audit-');
+  const files = {};
+  for (const ext of ['csv','json']) {
+    const pending = page.waitForEvent('download');
+    await page.click('#export-'+ext);
+    const target = path.join(__dirname,'fixture','mortgage.'+ext);
+    await (await pending).saveAs(target);
+    files[ext] = await fs.readFile(target,'utf8');
+  }
+  const config = JSON.parse(files.json);
+  expect(config.roles[5]).toBe('account-id');
+  expect(parseCsv(files.csv).slice(1).map(r=>r.fields.slice(2,7))).toEqual([
+    ['Manual payment','-50.00','USD',checking,'Synthetic Mortgage'],
+    ['Payment reversal','-20.00','USD',mortgage,'Mortgage Paying Checking']
+  ]);
+  execFileSync('docker',['compose','run','--rm','--no-deps','-e','FIREFLY_III_ACCESS_TOKEN',
+    '--entrypoint','php','importer','artisan','importer:import','/import/mortgage.json','/import/mortgage.csv'],
+    {cwd:__dirname,timeout:90000,stdio:'pipe'});
+  const entries = (await firefly('accounts/'+mortgage+'/transactions?start=2025-01-01&end=2025-01-31'))
+    .data.flatMap(x=>x.attributes.transactions);
+  expect(entries.filter(t=>t.description==='Existing payment')).toHaveLength(1);
+  const payment = entries.find(t=>t.description==='Manual payment');
+  const reversal = entries.find(t=>t.description==='Payment reversal');
+  expect([payment.source_id,payment.destination_id,Number(payment.amount)]).toEqual([checking,mortgage,50]);
+  expect([reversal.source_id,reversal.destination_id,Number(reversal.amount)]).toEqual([mortgage,checking,20]);
+  expect(await snapshot()).toBe(closing);
+  await compare(page);
+  await expect(page.locator('#comparison-status')).toContainText('3 of 3 bank rows matched');
+  await expect(page.locator('#export-rows input')).toHaveCount(0);
+});

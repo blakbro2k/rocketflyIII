@@ -43,7 +43,7 @@ Matching amounts and nearby dates are evidence, not confirmation. Review the rec
 
 ## Account reconciliation
 
-Open **Utilities → Account Reconciliation** to compare a bank CSV with an authorized asset account. Review unmatched entries, confirm legitimate repeats and check the balance projection. Rocketfly prepares a CSV and matching Firefly III Data Importer JSON for each pass. You control the import.
+Open **Utilities → Account Reconciliation** to compare a bank CSV with an authorized asset or liability account. Review unmatched entries, confirm legitimate repeats and check the balance projection. Rocketfly prepares a CSV and matching Firefly III Data Importer JSON for each pass. You control the import.
 
 Keep the audit tab open. Compare again after importing to verify actual balances and transactions. Completed periods appear in reconciliation history and on the Accounts page. Unfinished sessions do not survive a reload.
 

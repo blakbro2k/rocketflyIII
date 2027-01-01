@@ -152,3 +152,47 @@ test("1,000 unmapped rows retain distinct descriptions and share one expense acc
   const credit = importFiles([{...rows[0],amount:100000000n}],{id:1,name:"Checking",currency:"USD"},false,"",false);
   assert.equal(parseCsv(credit.csv)[1].fields[6],"Checking Revenue (#1)");
 });
+
+test("Liability payment and reversal preserve the actual source, destination and amount", () => {
+  const mortgage = {id:"404", name:"Mortgage", type:"liability", currency:"USD"};
+  const checking = {id:"101", name:"Checking", type:"asset", currency:"USD"};
+  const rows = [
+    {line:2,date:"2025-01-15",description:"Payment",amount:10000000000n,opposing:checking,problems:[]},
+    {line:3,date:"2025-01-16",description:"Reversal",amount:-2000000000n,opposing:checking,problems:[]}
+  ];
+  for (const [owner, data] of [[mortgage, rows], [checking, rows.map(row=>({...row,amount:-row.amount,opposing:mortgage}))]]) {
+    const files = importFiles(data,owner);
+    const config = JSON.parse(files.json);
+    const [header,...exported] = parseCsv(files.csv);
+    assert.equal(header.fields[5],"Account ID");
+    assert.equal(config.roles[5],"account-id");
+    assert.equal(config.roles[6],"opposing-name");
+    assert.equal(config.default_account,Number(owner.id));
+    assert.deepEqual(exported.map(r=>r.fields.slice(2)),[
+      ["Payment","-100.00","USD","101","Mortgage"],
+      ["Reversal","-20.00","USD","404","Checking"]
+    ]);
+    assert.deepEqual(config.mapping[6],{Mortgage:404,Checking:101});
+    assert.equal(data[0].amount,owner === mortgage ? 10000000000n : -10000000000n);
+  }
+});
+
+test("Matched liability payments stay excluded; ambiguous and repeated payment rows still require review", () => {
+  const bank = [
+    {line:2,date:"2025-01-05",description:"Payment",amount:"100",currency:"USD"},
+    {line:3,date:"2025-01-09",description:"Other payment",amount:"50",currency:"USD"},
+    {line:4,date:"2025-01-14",description:"Reversal",amount:"-25",currency:"USD"},
+    {line:5,date:"2025-01-14",description:"Reversal",amount:"-25",currency:"USD"}
+  ];
+  const ledger = [
+    {...bank[0],journal:"1",type:"withdrawal"},
+    {...bank[1],journal:"2",description:"Uncertain"},
+    {...bank[2],journal:"3",type:"deposit"}
+  ];
+  const result = reconcile(bank,ledger,"2025-01-01","2025-01-31",2);
+  const rows = bank.map(r=>({...r,amount:BigInt(r.amount)*100000000n,problems:[],repeat:r.line>=4,repeatGroup:4}));
+  assert.deepEqual(exportSelection(rows,result.results),{eligible:[],held:1});
+  assert.equal(result.journals.get(2),"1");
+  assert.ok(result.possibleLines.has(3));
+  assert.equal(repeatGroups(rows,result.results)[0].missing[0].line,5);
+});

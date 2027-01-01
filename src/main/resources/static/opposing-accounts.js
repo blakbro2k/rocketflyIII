@@ -1,3 +1,6 @@
+export const isLiability = type => ["liability","liabilities","debt","loan","mortgage"].includes(type?.toLowerCase());
+const transferAccount = type => type?.toLowerCase() === "asset" || isLiability(type);
+
 
 // Preserve the bank text for display and export. Only comparison keys are normalized.
 function merchantKey(text) {
@@ -43,13 +46,13 @@ export function mappingSuggestions(bank, ledger, accounts) {
 
 export function permittedAccounts(accounts, owner) {
   return accounts.filter(a => /^[1-9]\d*$/.test(a.id) && Number.isSafeInteger(Number(a.id)) &&
-    String(a.id) !== String(owner) && a.name.trim() && ["expense","revenue","asset"].includes(a.type.toLowerCase()))
+    String(a.id) !== String(owner) && a.name.trim() && (["expense","revenue"].includes(a.type.toLowerCase()) || transferAccount(a.type)))
     .sort((a,b) => a.name.localeCompare(b.name));
 }
 
 export function compatible(row, account) {
   const type = account.type.toLowerCase();
-  return type === "asset" || type === (row.amount < 0n ? "expense" : "revenue");
+  return transferAccount(type) || type === (row.amount < 0n ? "expense" : "revenue");
 }
 
 export function directory(accounts) {
@@ -74,7 +77,7 @@ export function prepareMappings(rows, suggestions, index) {
     }
     const {candidates} = suggestions.get(row.line);
     const first = candidates[0];
-    row.opposing = candidates.length === 1 && first.type.toLowerCase() !== "asset" &&
+    row.opposing = candidates.length === 1 && !transferAccount(first.type) &&
       compatible(row,first) ? first : null;
   }
 }
@@ -191,7 +194,7 @@ export function mappingReview(root, accounts, index, suggestions, changed, money
         hint.textContent += row.amount < 0n ? ". Review this reversal and select an expense or transfer account." :
           ". For this credit, choose a revenue or transfer account. Check possible refunds before importing.";
       const recommended = new Set(candidates.map(a=>a.id));
-      if (candidates.some(a=>a.type.toLowerCase()==="asset"))
+      if (candidates.some(a=>transferAccount(a.type)))
         hint.textContent += " Check the other account for an existing transfer before choosing it.";
       search.type = "search";
       search.placeholder = "Find an existing account";
@@ -211,7 +214,7 @@ export function mappingReview(root, accounts, index, suggestions, changed, money
           if (!a || shown.has(a.id)) return;
           shown.add(a.id);
           const opt = new Option((recommended.has(a.id) ? "Suggested · " : "") +
-            a.name + " · " + (a.type.toLowerCase()==="asset" ? "transfer" : a.type) + " #" + a.id,a.id);
+            a.name + " · " + (transferAccount(a.type) ? "transfer" : a.type) + " #" + a.id,a.id);
           opt.disabled = !compatible(row,a);
           select.add(opt);
         }

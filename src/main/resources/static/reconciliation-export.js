@@ -1,4 +1,5 @@
 import { displayMoney } from "./bank-csv.js";
+import { isLiability } from "./opposing-accounts.js";
 
 const columns = [
   ["Source line", "_ignore"], ["Date", "date_transaction"], ["Description", "description"],
@@ -51,7 +52,14 @@ export function importFiles(rows, account, verified = false, tag = "", mapped = 
     throw Error("Keep standard and verified repeat files separate.");
   const id = Number(account.id);
   if (!rows.length || !Number.isSafeInteger(id) || id <= 0) throw Error("Select missing rows and a valid account.");
-  const fields = [...columns];
+  // Importer 2.3.8 treats asset -> liability as withdrawal and liability -> asset
+  // as deposit. A positive amount on the latter can discard the mapped source ID.
+  // For these pairs, export the actual source first, with an outgoing amount.
+  const crossLiability = opposing => (isLiability(account.type) && opposing?.type?.toLowerCase() === "asset")
+    || ((account.type || "asset").toLowerCase() === "asset" && isLiability(opposing?.type));
+  const sourceIds = mapped && rows.some(row => crossLiability(row.opposing));
+  const fields = columns.map(field => sourceIds && field[1] === "account-name"
+    ? ["Account ID", "account-id"] : field);
   if (tag) fields.push(["Audit tag", "tags-comma"]);
   const opposingColumn = fields.findIndex(([,role])=>role === "opposing-name");
   const mappings = new Map();
@@ -59,14 +67,25 @@ export function importFiles(rows, account, verified = false, tag = "", mapped = 
   for (const row of rows) {
     const opposing = mapped ? row.opposing : {name:defaultOpposing(account, row.amount < 0n)};
     if (!opposing?.name?.trim()) throw Error("Resolve the opposing account for line " + row.line + ".");
-    const target = opposing.id == null ? null : Number(opposing.id);
+    let target = opposing.id == null ? null : Number(opposing.id);
     if (target != null && (!Number.isSafeInteger(target) || target <= 0 || target === id))
       throw Error("Invalid opposing account ID.");
-    if (mappings.has(opposing.name) && mappings.get(opposing.name) !== target)
+    let source = sourceIds ? id : account.name;
+    let opposingName = opposing.name, amount = row.amount;
+    if (sourceIds && crossLiability(opposing)) {
+      if (target == null) throw Error("Choose an existing account for the liability transfer.");
+      if (amount > 0n) {
+        source = target;
+        opposingName = account.name;
+        target = id;
+        amount = -amount;
+      }
+    }
+    if (mappings.has(opposingName) && mappings.get(opposingName) !== target)
       throw Error("Conflicting account IDs for the same name.");
-    mappings.set(opposing.name,target);
-    lines.push(csvLine([row.line, row.date, row.description, displayMoney(row.amount),
-      account.currency, account.name, opposing.name, ...(tag ? [tag] : [])]));
+    mappings.set(opposingName,target);
+    lines.push(csvLine([row.line, row.date, row.description, displayMoney(amount),
+      account.currency, source, opposingName, ...(tag ? [tag] : [])]));
   }
   const existing = [...mappings].filter(([,id])=>id != null);
   const config = {
