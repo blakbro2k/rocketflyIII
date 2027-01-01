@@ -80,6 +80,13 @@ form.addEventListener("submit", async event => {
       start.value = first;
     }
     status.textContent = account.selectedOptions[0].text + " · " + start.value + " through " + audit.end;
+    if (!audit.openingDate && account.selectedOptions[0].dataset.type === "liability") {
+      // Liabilities may have no Firefly opening date. A window comparison can
+      // still use the dated ledger balances; don't require a false zero-start claim.
+      status.textContent += " · No opening date, verify the signed statement balance";
+      continueUpload();
+      return;
+    }
     if (!audit.openingDate) {
       openingCheck.hidden = false;
       byId("opening-help").hidden = true;
@@ -771,7 +778,7 @@ function prepareExport(bank, params, tolerance, existing) {
   const stage = importStage(report.rows, comparison.results);
   const {eligible,held,groups} = stage;
   const choice = account.selectedOptions[0];
-  const owner = {id:choice.value, name:choice.text, currency:choice.dataset.currency};
+  const owner = {id:choice.value, name:choice.text, currency:choice.dataset.currency, type:choice.dataset.type};
   const scope = results => batchScope(results === comparison.results ? stage : importStage(report.rows, results),
     results, owner, params, auditTag);
   const standard = eligible.length > 0;
@@ -962,16 +969,24 @@ function prepareExport(bank, params, tolerance, existing) {
 
 try {
   if (!await api("/api/me/reconciliation")) throw new Error("Access denied.");
-  const groups = [await api("/api/accounts?type=asset")];
-  for (const item of groups.flat()) {
-    const option = new Option(item.attributes.name, item.id);
-    option.dataset.currency = item.attributes.currency_code || "";
-    option.dataset.number = item.attributes.account_number || "";
-    account.add(option);
+  const types = ["asset", "liability"];
+  const groups = await Promise.all(types.map(type => api("/api/accounts?type=" + type)));
+  for (const [index, items] of groups.entries()) {
+    if (!items.length) continue;
+    const group = document.createElement("optgroup");
+    group.label = index === 0 ? "Asset accounts" : "Liability accounts";
+    for (const item of items) {
+      const option = new Option(item.attributes.name, item.id);
+      option.dataset.currency = item.attributes.currency_code || "";
+      option.dataset.number = item.attributes.account_number || "";
+      option.dataset.type = types[index];
+      group.append(option);
+    }
+    account.append(group);
   }
   next.disabled = !account.options.length;
   loadHistory();
-  if (next.disabled) status.textContent = "No accessible asset accounts.";
+  if (next.disabled) status.textContent = "No accessible asset or liability accounts.";
 } catch (error) {
   status.textContent = error.message;
 }

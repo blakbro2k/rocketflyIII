@@ -259,6 +259,10 @@ class ProfileAccessTest {
         when(firefly.getAccountsPage("asset", 1)).thenReturn(new FireflyPage(
                 List.of(json.readTree("{\"id\":\"101\",\"attributes\":{\"type\":\"asset\"}}")),
                 new FireflyMeta(new FireflyPagination(1, 1, 50, 1, 1))));
+        when(firefly.getAccountsPage("liability", 1)).thenReturn(new FireflyPage(
+                List.of(json.readTree("""
+                        {"id":"404","attributes":{"type":"liabilities","name":"Synthetic Mortgage"}}
+                        """)), new FireflyMeta(new FireflyPagination(1, 1, 50, 1, 1))));
         String audit = "/api/accounts/101/reconciliation";
         String day = "2025-01-31";
         when(firefly.getDatedAccount(101, java.time.LocalDate.parse(day)))
@@ -296,6 +300,61 @@ class ProfileAccessTest {
                 json.readTree("""
                         {"id":"303","attributes":{"name":"Private","type":"revenue"}}
                         """)), new FireflyMeta(new FireflyPagination(3, 3, 50, 1, 1))));
+        String mortgageAudit = "/api/accounts/404/reconciliation";
+        var mortgageDay = java.time.LocalDate.parse(day);
+        when(firefly.getDatedAccount(404, mortgageDay)).thenReturn(json.readTree("""
+                {"type":"liabilities","currency_code":"USD","opening_balance_date":"2024-12-31",
+                "current_balance":"-900","current_balance_date":"2025-01-31"}
+                """));
+        when(firefly.getAccountTransactions(404, mortgageDay, mortgageDay, 1)).thenReturn(
+                new FireflyPage(List.of(json.readTree("""
+                        {"id":"9","attributes":{"transactions":[{"transaction_journal_id":"9",
+                        "source_id":"101","destination_id":"404","source_name":"Checking","source_type":"asset",
+                        "type":"withdrawal","amount":"100","currency_code":"USD","date":"2025-01-31",
+                        "description":"Mortgage payment"}]}}
+                        """)), new FireflyMeta(new FireflyPagination(1, 1, 50, 1, 1))));
+        mvc.perform(get("/api/accounts").param("type", "liability").session(family))
+                .andExpect(status().isOk()).andExpect(content().string("[]"));
+        mvc.perform(get(mortgageAudit).param("start", day).param("end", day).session(family))
+                .andExpect(status().isForbidden());
+        store.saveRole(role.id(), new AccessStore.RoleInput("Family",
+                Set.of(AccessStore.Grant.RECONCILIATION, new AccessStore.Grant("account", "404"))));
+        mvc.perform(get("/api/accounts").param("type", "liability").session(family))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value("404"));
+        mvc.perform(get(mortgageAudit).param("start", day).param("end", day).session(family))
+                .andExpect(status().isOk());
+        mvc.perform(get(mortgageAudit + "/history").session(family)).andExpect(status().isOk());
+        var mortgageLedger = get(mortgageAudit + "/ledger").param("start", day).param("end", day)
+                .param("tolerance", "0");
+        mvc.perform(mortgageLedger.session(family)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].amount").value("100")).andExpect(jsonPath("$[0].counterpartyId").doesNotExist());
+        mvc.perform(get(mortgageAudit + "/counterparties").session(family))
+                .andExpect(status().isOk()).andExpect(content().string("[]"));
+        store.saveRole(role.id(), new AccessStore.RoleInput("Family",
+                Set.of(AccessStore.Grant.RECONCILIATION, new AccessStore.Grant("account", "404"),
+                        new AccessStore.Grant("account", "101"))));
+        mvc.perform(mortgageLedger.session(family)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].counterpartyId").value("101"));
+        mvc.perform(get(mortgageAudit + "/counterparties").session(family))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value("101"));
+        when(firefly.getDatedAccount(404, mortgageDay.minusDays(1))).thenReturn(json.readTree("""
+                {"type":"liabilities","currency_code":"USD","current_balance":"-1000","current_balance_date":"2025-01-30"}
+                """));
+        String mortgagePayload = """
+                {"start":"2025-01-31","end":"2025-01-31","currency":"USD","tolerance":0,"closing":"-900",
+                "balanceDate":"2025-01-31","rows":[{"date":"2025-01-31","description":"Mortgage payment",
+                "amount":"100","journal":"9","possible":false}]}
+                """;
+        mvc.perform(withToken(post(mortgageAudit + "/history").contentType("application/json")
+                        .content(mortgagePayload), family))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("Reconciled"));
+        store.saveRole(role.id(), new AccessStore.RoleInput("Family",
+                Set.of(AccessStore.Grant.RECONCILIATION, new AccessStore.Grant("account", "101"))));
+        mvc.perform(mortgageLedger.session(family)).andExpect(status().isForbidden());
+        mvc.perform(get(mortgageAudit + "/counterparties").session(family)).andExpect(status().isForbidden());
+        mvc.perform(get(mortgageAudit + "/history").session(family)).andExpect(status().isForbidden());
+        mvc.perform(withToken(post(mortgageAudit + "/history").contentType("application/json")
+                        .content(mortgagePayload), family)).andExpect(status().isForbidden());
         String counterpartiesPath = audit + "/counterparties";
         mvc.perform(get(counterpartiesPath).session(family)).andExpect(status().isOk()).andExpect(content().string("[]"));
         store.saveRole(role.id(), new AccessStore.RoleInput("Family",

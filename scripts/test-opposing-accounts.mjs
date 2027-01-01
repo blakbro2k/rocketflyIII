@@ -62,3 +62,19 @@ test("Reject new names shadowing a permitted account and conflicting same-name I
   const rows = [a,b,{name:"  SHOP "}].map((opposing,line)=>({opposing,line,amount:-1n}));
   assert.equal(mappingProblems(rows,directory([a,b])).size,3);
 });
+
+test("Liabilities are available as opposing accounts but never preselected as transfers", () => {
+  for (const type of ["liability","liabilities","mortgage","loan","debt"]) {
+    const mortgage = {id:"12",name:"Mortgage",type};
+    const asset = {id:"11",name:"Checking",type:"asset"};
+    const accounts = permittedAccounts([mortgage,asset],"11");
+    assert.deepEqual(accounts,[mortgage]);
+    const row = {line:2,description:"Mortgage",amount:-100n};
+    const suggestions = mappingSuggestions([{...row,amount:"-100"}],[],accounts);
+    prepareMappings([row],suggestions,directory(accounts));
+    assert.equal(row.opposing,null);
+    row.opposing = mortgage;
+    assert.equal(mappingProblems([row],directory(accounts)).size,0);
+    assert.equal(mappingProblems([row],directory([])).size,1);
+  }
+});

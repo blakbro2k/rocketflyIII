@@ -79,15 +79,11 @@ public class ReconciliationHistory {
                     rs.getString("ledger_open"), rs.getString("outcome"))).list();
     }
 
-    private void requireAsset(long id) {
-        require(accounts.getAccounts("asset").stream().anyMatch(item -> Long.toString(id).equals(item.path("id").asText(""))));
-    }
-
     @GetMapping("/api/accounts/{id}/reconciliation/audit-tag")
     public Map<String, String> auditTag(@PathVariable long id,
             @RequestParam String name, @RequestParam String stamp,
             @RequestParam(defaultValue = "") String retained) {
-        requireAsset(id);
+        accounts.requireReconciliationAccount(id);
         require(name.matches("[A-Za-z0-9-]{1,20}") && stamp.matches("[0-9]{4}-[0-9]{2}-[0-9]{2} @ [0-9]{2}-[0-9]{2}"));
         try {
             java.time.LocalDateTime.parse(stamp, java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd '@' HH-mm").withResolverStyle(java.time.format.ResolverStyle.STRICT));
@@ -139,7 +135,7 @@ public class ReconciliationHistory {
 
     @GetMapping(PATH)
     public History history(@PathVariable long id) {
-        requireAsset(id);
+        accounts.requireReconciliationAccount(id);
         var recent = summaries(id);
         return new History(recent, recent.isEmpty() ? null : recent.getFirst());
     }
@@ -195,7 +191,7 @@ public class ReconciliationHistory {
     @PostMapping(value = PATH, params = "!projection")
     public Result verify(@PathVariable long id, @RequestAttribute Scope scope, @RequestAttribute Profile profile,
             @RequestBody Audit audit) {
-        requireAsset(id);
+        accounts.requireReconciliationAccount(id);
         var start = audit.start();
         var end = audit.end();
         require(start != null && end != null && !end.isBefore(start) && audit.tolerance() >= 0

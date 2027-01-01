@@ -1,8 +1,10 @@
-# Reconcile an asset account
+# Reconcile an asset or liability account
 
 Choose **Entire account history** to start on the Firefly opening date, or **Specific date range** to check a window. Calculated balances start from Firefly and apply statement rows oldest first, preserving file order within a day. They do not independently verify the statement.
 
-Rocketfly III compares one bank CSV with Firefly III and prepares files for manual import. Firefly III remains the system of record. Only the separate Data Importer writes transactions. You need the reconciliation permission and access to the selected asset account.
+Rocketfly III compares one bank CSV with Firefly III and prepares files for manual import. Firefly III remains the system of record. Only the separate Data Importer writes transactions. You need the reconciliation permission and access to the selected asset or liability account.
+
+For mortgages and other liabilities, map the posted CSV amounts using the selected account’s Firefly balance direction: incoming amounts are positive and outgoing amounts are negative. For example, a payment into a mortgage account increases its signed Firefly balance (reduces the outstanding debt). For a liability with no opening date, choose a specific date range and use signed balances on the same basis; Rocketfly does not split payments into principal, interest, or escrow. Explicitly choose the existing opposing account for transfers. Importer files for asset/liability transfers use the actual source account ID and a source-relative amount, so an incoming payment can appear as a negative amount from the paying account in the exported CSV. The preview retains the original account-relative amount.
 
 ## 1. Choose the dates and check the CSV
 

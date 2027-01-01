@@ -38,7 +38,7 @@ class MerchantSuggestionsTest {
         assertEquals(List.of("11"),paired.get(0).ids());
         assertTrue(paired.get(1).automatic());
         assertEquals(List.of("10"),paired.get(1).ids());
-        for (String type : List.of("asset","revenue")) {
+        for (String type : List.of("asset","revenue","liabilities","mortgage")) {
             var other = new MappingAccount("12","Market LLC",type);
             assertFalse(MerchantSuggestions.resolve(List.of(expense,revenue,other),request)
                     .suggestions().get(0).automatic());
