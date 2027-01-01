@@ -49,8 +49,9 @@ for (const width of [1280, 390]) {
     await page.selectOption("#format", "YMD");
     await page.getByRole("button", {name:"Preview transactions"}).click();
     await page.getByRole("button", {name:"Compare with Firefly"}).click();
+    await page.check('#map-accounts');
     await expect(page.locator('#mapping-review [data-line="2"] select')).toHaveValue("202");
-    await expect(page.locator("#guide-continue")).toBeDisabled();
+    await expect(page.locator("#guide-continue")).toHaveText("Confirm new accounts and continue");
     await page.selectOption('#mapping-review [data-line="3"] select', "new");
     await page.click("#guide-continue");
     await expect(page.locator("#audit-tag-status")).toContainText("Audit-");
@@ -314,6 +315,11 @@ for (const revoked of ['account','utility']) {
           expect(response.status()).toBe(403);
           expect(await response.text()).not.toContain('Shop');
         }
+        const csrf = await (await viewer.request.get('/api/csrf')).json();
+        const projection = await viewer.request.post(history+'?projection',{
+          headers:{[csrf.header]:csrf.token},data:{cutoff:'2025-01-31',bankClose:'95',ledgerClose:'100',rows:[]}
+        });
+        expect(projection.status()).toBe(403);
         let downloads = 0;
         viewer.on('download',()=>downloads++);
         const denied = viewer.waitForResponse(r=>r.status() === 403 && r.url().includes('/reconciliation/'));
@@ -377,6 +383,19 @@ test('partial statement keeps the first-day seed and projects selected imports o
   await login(page,credentials.username);
   await page.goto('/reconciliation.html?month=2025-01');
   await page.selectOption('#account','102');
+  const lookups = [];
+  page.on('request',request=>{ if (request.url().endsWith('/counterparties')) lookups.push(request.url()); });
+  await page.fill('#start','2025-01-05');
+  const startRow = page.locator('#audit label').filter({has:page.locator('#start')});
+  await page.selectOption('#scope','all');
+  await expect(startRow).toBeHidden();
+  await expect(page.locator('#end')).toBeEditable();
+  await page.selectOption('#scope','window');
+  await expect(startRow).toBeVisible();
+  await expect(page.locator('#start')).toBeEditable();
+  await expect(page.locator('#start')).toHaveValue('2025-01-05');
+  await page.selectOption('#scope','all');
+  await expect(startRow).toBeHidden();
   await page.click('#continue');
   await expect(page.locator('#upload')).toBeVisible();
   await expect(page.locator('#opening-check')).toBeHidden();
@@ -390,9 +409,14 @@ test('partial statement keeps the first-day seed and projects selected imports o
   const {body} = await compare(page);
   expect(body.outcome).toBe('Unreconciled');
   expect(body.initialIncluded).toBe(true);
+  expect(lookups).toHaveLength(1);
   expect(Number(body.ledgerOpen)).toBe(100);
   expect(Number(body.bankOpen)).toBe(107);
   expect(body.additional).toBe(0);
+  expect(body.running.map(Number)).toEqual([90,85]);
+  await expect(page.locator('#rows')).toContainText('Calculated balance');
+  await expect(page.locator('#account-options')).toBeHidden();
+  await expect(page.locator('#default-opposing')).toContainText('existing accounts');
   expect(body.guidance.actions.join(' ')).toContain('omitted transactions');
   const cells = page.locator('#verification .balance-grid span');
   await expect(cells.nth(7)).toContainText('100.00');
@@ -406,4 +430,63 @@ test('partial statement keeps the first-day seed and projects selected imports o
   await expect(gap).toContainText('2.00');
   const history = await (await page.request.get('/api/accounts/102/reconciliation/history')).json();
   expect(history.recent.some(item=>item.start==='2025-01-01')).toBe(false);
+});
+
+test('mapped amounts use account currency and only warn at download', async ({page}) => {
+  await login(page,credentials.username);
+  await previewStatement(page,101,'Date,Description,Amount,Currency\n2025-01-04,Ledger debit 2025-01-04,-8,GBP\n2025-01-06,Foreign,111.44,GBP');
+  await expect(page.locator('#totals')).toContainText('2 rows included in totals');
+  await expect(page.locator('#error-key')).not.toContainText('Mixed currencies');
+  for (const target of ['501.88','203.44']) {
+    await page.fill('#closing',target);
+    const {body,payload} = await compare(page);
+    expect(payload.rows[0].currency).toBe('USD');
+    expect(payload.rows[0].journal).toBeTruthy();
+    expect(Number(body.review.calculatedClose)).toBe(203.44);
+    await expect(page.locator('#currency-notice')).toBeHidden();
+    await page.click('#balance-review-link');
+    await expect(page.locator('#balance-rows')).toContainText('203.44');
+    await expect(page.locator('#balance-discrepancy')).toContainText(target==='501.88'?'298.44 below':'0.00');
+    await page.click('#balance-back');
+    await expect(page.locator('#audit-view')).toBeVisible();
+  }
+  await page.click('#guide-continue');
+  await expect(page.locator('#currency-notice')).toContainText('Mixed currencies detected');
+  await page.getByText('Review mixed-currency transactions (1)').click();
+  await expect(page.locator('#currency-review')).toContainText('Description: Foreign');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#audit-tag-status')).toContainText('Audit-');
+  const pending = page.waitForEvent('download');
+  await page.click('#export-csv');
+  const csv = await fs.readFile(await (await pending).path(),'utf8');
+  expect(csv).toContain('"111.44","USD"');
+});
+
+test('matched mixed statement distinguishes an unsupported target from a transaction mismatch', async ({page}) => {
+  await login(page,credentials.username);
+  await previewStatement(page,101,'Date,Description,Amount,Currency\n2025-01-04,Ledger debit 2025-01-04,-8,GBP');
+  await page.fill('#closing','95');
+  await compare(page);
+  await expect(page.locator('#verification')).toContainText('The CSV does not support');
+  await page.fill('#closing','92');
+  const {body} = await compare(page);
+  expect(body.outcome).toBe('Reconciled');
+  await expect(page.locator('#verification')).toHaveClass('verified');
+});
+
+test('review one new merchant for two different charges and keep the original text', async ({page}) => {
+  await login(page,credentials.username);
+  await previewStatement(page,101,'Date,Description,Amount\n2025-01-04,PreApproved Payment Bill User Payment:SampleCoPayPal Balance -3 USD,-3\n2025-01-05,PreApproved Payment Bill User Payment:SampleCoPayPal Balance -4 USD,-4');
+  await page.fill('#closing','93');
+  await compare(page);
+  await expect(page.locator('#mapping-review [data-line]')).toHaveCount(1);
+  await expect(page.locator('#mapping-review')).toContainText('SampleCo · Expense · 2 transactions');
+  await page.locator('#mapping-review input[maxlength]').fill('Sample Merchant');
+  await page.getByRole('button',{name:'Confirm new accounts and continue'}).click();
+  await expect(page.locator('#audit-tag-status')).toContainText('Audit-');
+  const pending = page.waitForEvent('download');
+  await page.click('#export-csv');
+  const csv = await fs.readFile(await (await pending).path(),'utf8');
+  expect(csv.match(/"Sample Merchant"/g)).toHaveLength(2);
+  expect(csv).toContain('SampleCoPayPal Balance -3 USD');
 });

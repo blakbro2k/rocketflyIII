@@ -1,0 +1,30 @@
+.account-detail .transaction-scroll { container-type: inline-size; }
+.activity-balance span { display: none; }
+@container (width < 55rem) {
+  #transactions:not([hidden]), #transactions tbody { display: block; min-width: 0; }
+  #transactions thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  #transactions tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 44%);
+    grid-template-areas: "day day" "description amount" "category balance";
+    gap: 0 .65rem;
+    padding: .75rem .4rem;
+    border-bottom: 1px solid #d5cdf1;
+  }
+  #transactions td { padding: 0; border: 0; min-width: 0; }
+  #transactions .activity-date { grid-area: day; font-weight: 700; margin-bottom: .5rem; color: #493285; }
+  #transactions tr:not(.new-day) .activity-date, #transactions .empty { display: none; }
+  .activity-description { grid-area: description; }
+  .activity-category { grid-area: category; }
+  .activity-amount { grid-area: amount; font-weight: 700; }
+  .activity-balance { grid-area: balance; }
+  #transactions :is(.activity-category,.activity-balance) { color: #515575; font-size: .875rem; padding-top: .3rem; }
+  #transactions :is(.activity-amount,.activity-balance) { text-align: right; font-variant-numeric: tabular-nums; }
+  .activity-balance span { display: block; }
+}

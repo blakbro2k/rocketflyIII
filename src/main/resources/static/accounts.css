@@ -38,6 +38,8 @@ summary:focus-visible, button:focus-visible { outline: 3px solid #6541bb; outlin
 #status, #budget-status, #subscription-status { margin: .65rem 0 1.8rem; color: #515575; }
 table { width: 100%; border-collapse: collapse; background: white; }
 th, td { text-align: left; padding: .9rem clamp(.6rem, 2vw, 1.4rem); border-bottom: 1px solid #d5cdf1; overflow-wrap: anywhere; }
+/* Keep stripes below hover, focus, selection and validation styles. */
+:where(table > tbody > tr:nth-child(even):not([aria-selected="true"])) { background-color: #f6f4fc; }
 thead th { background: #eae4fb; font-size: .85rem; }
 th:last-child, td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 

@@ -22,6 +22,7 @@
       <p>Choose the dates to check. Both dates are included.</p>
     <form id="audit">
       <label>Firefly account <select id="account" required></select></label>
+      <label>Audit scope <select id="scope"><option value="window">Specific date range</option><option value="all">Entire account history</option></select></label>
       <label>Start date <input type="date" id="start" required></label>
       <label>End date <input type="date" id="end" required></label>
       <button id="continue" disabled>Continue to bank CSV</button>
@@ -129,6 +130,7 @@
           <a href="#account">Review account and dates</a>
         </div>
         <div id="verification" hidden role="status"></div>
+        <a id="balance-review-link" href="#balance-review" hidden>Review reconciliation status</a>
         <section id="review-steps" hidden>
           <h3>Next steps</h3>
           <strong id="review-evidence"></strong>
@@ -157,13 +159,16 @@
             <p id="verified-count" role="status"></p>
           </section>
           <section id="mapping-section" hidden>
-            <h3>Opposing accounts</h3>
-            <p>Review the account on the other side of each selected transaction. Choose an existing account or enter a new name for the importer. Bank descriptions stay unchanged.</p>
+            <label class="check-row"><input type="checkbox" id="map-accounts"> Review each transaction separately</label>
+            <p id="default-opposing"></p>
+            <div id="account-options" hidden>
+            <p>Choose an existing account or edit the proposed name. Each choice applies to the transactions in that group. Bank descriptions stay unchanged.</p>
             <p>For transfers, check the other account first to avoid importing both sides. Search by name or ID to narrow the first 60 results.</p>
             <p id="mapping-history"></p>
-            <div id="mapping-review"></div>
+            <div id="mapping-review"></div></div>
           </section>
           <div id="guide-files" hidden>
+            <div id="currency-notice"></div>
             <p id="export-help">Download both files and import them together in Firefly III Data Importer with duplicate detection enabled.</p>
             <button type="button" id="export-csv" hidden>Download CSV</button>
             <button type="button" id="export-json" hidden>Download config JSON</button>
@@ -190,6 +195,23 @@
           </form>
           <button type="button" id="following">Next</button></div>
       </section>
+    </section>
+  </main>
+  <main class="audit-page" id="balance-review" hidden>
+    <button type="button" id="balance-back">← Back to reconciliation</button>
+    <h1 id="balance-heading" tabindex="-1">Reconciliation status</h1>
+    <p id="balance-context"></p>
+    <section>
+      <p id="balance-verdict"></p>
+      <table>
+        <thead><tr><th>Balance</th><th>Firefly III</th><th>Rocketfly III</th><th>Difference</th></tr></thead>
+        <tbody id="balance-rows"></tbody>
+      </table>
+      <p>Rocketfly starts with Firefly’s opening balance and adds the mapped CSV amounts. An opening balance inferred from the expected closing amount is shown separately.</p>
+      <p id="balance-inferred"></p>
+      <p id="balance-expected"></p>
+      <strong id="balance-discrepancy"></strong>
+      <p id="balance-counts"></p>
     </section>
   </main>
   <main class="audit-page" id="transaction-review" hidden>

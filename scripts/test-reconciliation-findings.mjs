@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {investigate,projectImport,renderFindings,renderReviewEntry} from "../src/main/resources/static/reconciliation-findings.js";
+import {investigate,renderFindings,renderReviewEntry} from "../src/main/resources/static/reconciliation-findings.js";
 
 const options = {start:"2025-02-01",end:"2025-02-28",balanceDate:"2025-02-28",tolerance:2};
 const row = {date:"2025-02-03",line:2,amount:"-30",currency:"USD",description:"Payment"};
@@ -69,14 +69,6 @@ test("Recognize loan and expense regardless of which description matches", () =>
   }
 });
 
-test("Import projection includes only selected rows, never a hypothetical correction", () => {
-  const balances = {bankClose:"80",ledgerClose:"40.000000000000"};
-  assert.deepEqual(projectImport(balances,{net:0n}),{close:4000000000n,gap:4000000000n});
-  assert.deepEqual(projectImport(balances,{net:1000000000n}),{close:5000000000n,gap:3000000000n});
-  assert.equal(projectImport({...balances,bankClose:null},{net:0n}),null);
-  assert.equal(projectImport({ledgerClose:"-5",bankClose:"-10"},{net:-500000000n}).gap,0n);
-});
-
 test("Guided findings explain the gap and update when an import row is deselected", t => {
   const nodes = [];
   const createElement = () => {
@@ -91,6 +83,7 @@ test("Guided findings explain the gap and update when an import row is deselecte
   const selection = {count:1,net:1000000000n};
   const findings = renderFindings(createElement(),bank,{...check,fireflyUrl:"https://example.org",ledger:[{...pair[0],groupId:"42"},pair[1]],ledgerClose:"40",bankClose:"80",difference:"40"},
     {...options,currency:"USD"},selection,{journals:new Map([[2,"1"]]),possibleLines:new Set()});
+  selection.showProjection({net:1000000000n,close:5000000000n,gap:3000000000n});
   const projection = nodes.find(n=>n.textContent?.includes("30.00 below"));
   assert.ok(projection);
   assert.equal(findings.extra.length,1);
@@ -106,7 +99,7 @@ test("Guided findings explain the gap and update when an import row is deselecte
   assert.ok(!nodes.some(n=>/duplicate loan|entire difference|Show calculation|^One transaction$|^Two transactions$|How many/i.test(n.textContent)));
   selection.count=0;
   selection.net=0n;
-  selection.notify();
+  selection.showProjection({net:0n,close:4000000000n,gap:4000000000n});
   assert.match(projection.textContent,/40.00 below/);
 });
 

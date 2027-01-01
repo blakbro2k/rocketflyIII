@@ -74,7 +74,7 @@ You need an existing Firefly III instance, a Firefly III personal access token, 
 
 1. Download `rocketflyiii-local.zip` from the [latest release](https://github.com/blakbro2k/rocketflyIII/releases/latest).
 2. Extract it into a private installation folder. Start Docker Desktop on Windows/macOS, or Docker Engine on Linux.
-3. From that folder, run `py -3 launch.py` on Windows or `python3 launch.py` on macOS/Linux. Enter your Firefly III URL, API token and a free local port.
+3. From that folder, run `py -3 launch.py` in Windows PowerShell, `winpty py -3 launch.py` in Windows Git Bash or `python3 launch.py` on macOS/Linux. Accept the default project and version or choose your own. Enter your Firefly III URL, API token and a free local port.
 4. Use the one-time setup token printed by the launcher to create your System Admin profile, then sign in at the displayed URL.
 
 See the [PC guide](distribution/README.md) for detailed setup, recovery and upgrades, or the [VPS guide](docs/vps.md) for reverse proxy and HTTPS hosting. Existing users should follow the documented upgrade procedure rather than deleting their profiles volume.

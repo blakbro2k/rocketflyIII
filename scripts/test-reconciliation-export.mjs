@@ -137,3 +137,18 @@ test("Both passes preserve raw descriptions, map approved IDs and leave new name
     assert.throws(()=>importFiles(rows,account,repeat),/Resolve/);
   }
 });
+
+test("1,000 unmapped rows retain distinct descriptions and share one expense account", () => {
+  const rows = Array.from({length:1000},(_,i)=>({line:i+2,date:"2025-01-02",description:"Shop ID "+i,
+    amount:-100000000n,problems:[],opposing:{name:"Unused"}}));
+  const files = importFiles(rows,{id:"1",name:"Checking",currency:"USD"},false,"Test",false);
+  const data = parseCsv(files.csv);
+  assert.equal(data.length,1001);
+  assert.equal(data.at(-1).fields[2],"Shop ID 999");
+  assert.ok(!files.csv.includes("Unused"));
+  assert.equal(JSON.parse(files.json).roles.at(-1),"tags-comma");
+  assert.ok(JSON.parse(files.json).roles.includes("opposing-name"));
+  assert.ok(data.slice(1).every(r=>r.fields[6]==="Checking Expenses (#1)"));
+  const credit = importFiles([{...rows[0],amount:100000000n}],{id:1,name:"Checking",currency:"USD"},false,"",false);
+  assert.equal(parseCsv(credit.csv)[1].fields[6],"Checking Revenue (#1)");
+});
